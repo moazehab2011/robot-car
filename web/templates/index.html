@@ -1,0 +1,2503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#07090d" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#eef2f6" media="(prefers-color-scheme: light)">
+<title>Robot Car · Mission Control</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script>
+  // Apply a saved theme choice before first paint (falls back to the OS setting).
+  try { const t = localStorage.getItem('rc.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+<style>
+/* ════════════════════════════════════════════════════════════════
+   DESIGN TOKENS
+   ════════════════════════════════════════════════════════════════ */
+:root {
+  /* Surfaces (dark "mission control" is the default) */
+  --bg:          #07090d;
+  --bg-glow:     rgba(34, 211, 238, 0.07);
+  --surface:     #0e131b;
+  --surface-2:   #141a24;
+  --surface-3:   #1b2330;
+  --inset:       #090d13;
+  --border:      #212a37;
+  --border-2:    #2e3a4b;
+  /* Text */
+  --text:        #e7ecf3;
+  --text-2:      #b4bfce;
+  --muted:       #8391a7;
+  /* Brand + semantic */
+  --accent:      #22d3ee;
+  --accent-2:    #67e8f9;
+  --accent-ink:  #00161c;
+  --accent-soft: rgba(34, 211, 238, 0.12);
+  --ok:          #34d399;
+  --ok-soft:     rgba(52, 211, 153, 0.12);
+  --warn:        #fbbf24;
+  --warn-soft:   rgba(251, 191, 36, 0.12);
+  --danger:      #fb4d6d;
+  --danger-2:    #e11d48;
+  --danger-soft: rgba(251, 77, 109, 0.13);
+  --info:        #60a5fa;
+  --info-soft:   rgba(96, 165, 250, 0.13);
+  --violet:      #a78bfa;
+  --violet-soft: rgba(167, 139, 250, 0.13);
+  --on-solid:    #ffffff;
+  /* Typography */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --fs-2xs: 10.5px; --fs-xs: 11.5px; --fs-sm: 12.5px; --fs-md: 14px;
+  --fs-lg: 16px;    --fs-xl: 20px;   --fs-2xl: 26px;
+  /* Spacing (4px base) */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px;
+  --sp-5: 20px; --sp-6: 24px; --sp-8: 32px;
+  /* Shape + depth */
+  --r-sm: 6px; --r-md: 10px; --r-lg: 14px; --r-xl: 18px; --r-pill: 999px;
+  --shadow-1: 0 1px 0 rgba(255,255,255,0.03) inset, 0 8px 24px -12px rgba(0,0,0,0.6);
+  --shadow-2: 0 18px 40px -18px rgba(0,0,0,0.75);
+  --ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+  /* Motion */
+  --t-fast: 120ms cubic-bezier(.2,.7,.3,1);
+  --t-med:  220ms cubic-bezier(.2,.7,.3,1);
+  color-scheme: dark;
+}
+
+/* Light theme — tokens only; components never hard-code colours */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #eef2f6; --bg-glow: rgba(14, 116, 144, 0.07);
+    --surface: #ffffff; --surface-2: #f4f7fa; --surface-3: #e8edf3; --inset: #f1f4f8;
+    --border: #d9e0e8; --border-2: #c3cdd8;
+    --text: #0b1220; --text-2: #2c3a4d; --muted: #556275;
+    --accent: #0e7490; --accent-2: #0891b2; --accent-ink: #ffffff; --accent-soft: rgba(14,116,144,0.10);
+    --ok: #047857; --ok-soft: rgba(4,120,87,0.10);
+    --warn: #a35400; --warn-soft: rgba(180,83,9,0.10);
+    --danger: #be123c; --danger-2: #9f1239; --danger-soft: rgba(190,18,60,0.09);
+    --info: #1d4ed8; --info-soft: rgba(29,78,216,0.09);
+    --violet: #6d28d9; --violet-soft: rgba(109,40,217,0.09);
+    --shadow-1: 0 1px 2px rgba(15,23,42,0.06), 0 8px 24px -16px rgba(15,23,42,0.25);
+    --shadow-2: 0 18px 40px -20px rgba(15,23,42,0.35);
+    color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --bg: #eef2f6; --bg-glow: rgba(14, 116, 144, 0.07);
+  --surface: #ffffff; --surface-2: #f4f7fa; --surface-3: #e8edf3; --inset: #f1f4f8;
+  --border: #d9e0e8; --border-2: #c3cdd8;
+  --text: #0b1220; --text-2: #2c3a4d; --muted: #556275;
+  --accent: #0e7490; --accent-2: #0891b2; --accent-ink: #ffffff; --accent-soft: rgba(14,116,144,0.10);
+  --ok: #047857; --ok-soft: rgba(4,120,87,0.10);
+  --warn: #a35400; --warn-soft: rgba(180,83,9,0.10);
+  --danger: #be123c; --danger-2: #9f1239; --danger-soft: rgba(190,18,60,0.09);
+  --info: #1d4ed8; --info-soft: rgba(29,78,216,0.09);
+  --violet: #6d28d9; --violet-soft: rgba(109,40,217,0.09);
+  --shadow-1: 0 1px 2px rgba(15,23,42,0.06), 0 8px 24px -16px rgba(15,23,42,0.25);
+  --shadow-2: 0 18px 40px -20px rgba(15,23,42,0.35);
+  color-scheme: light;
+}
+
+/* ════════════════════════════════════════════════════════════════
+   BASE
+   ════════════════════════════════════════════════════════════════ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  min-height: 100vh;
+  background:
+    radial-gradient(1200px 500px at 15% -10%, var(--bg-glow), transparent 60%),
+    radial-gradient(900px 400px at 100% 0%, var(--bg-glow), transparent 55%),
+    var(--bg);
+  color: var(--text);
+  font: 400 var(--fs-md)/1.45 var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: none; box-shadow: var(--ring); }
+.ic { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ic-sm { width: 14px; height: 14px; }
+.ic-lg { width: 22px; height: 22px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+/* ════════════════════════════════════════════════════════════════
+   TOP BAR — connection, mode and emergency stop are always visible
+   ════════════════════════════════════════════════════════════════ */
+.topbar {
+  position: sticky; top: 0; z-index: 50;
+  display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap;
+  padding: var(--sp-3) var(--sp-5);
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  -webkit-backdrop-filter: saturate(1.4) blur(14px); backdrop-filter: saturate(1.4) blur(14px);
+  border-bottom: 1px solid var(--border);
+}
+.brand { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; margin-right: auto; }
+.brand-mark {
+  width: 36px; height: 36px; border-radius: var(--r-md); flex: none;
+  display: grid; place-items: center; color: var(--accent);
+  background: linear-gradient(145deg, var(--accent-soft), transparent), var(--surface-2);
+  border: 1px solid var(--border-2);
+}
+.brand-text { min-width: 0; }
+.logo { font-size: var(--fs-lg); font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; }
+.logo span { color: var(--accent); }
+.brand-sub { font: 500 var(--fs-2xs)/1 var(--font-mono); color: var(--muted); letter-spacing: 0.16em; text-transform: uppercase; margin-top: 3px; }
+
+.hud { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.chip {
+  display: inline-flex; align-items: center; gap: var(--sp-2);
+  height: 34px; padding: 0 var(--sp-3);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-pill);
+  font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); white-space: nowrap;
+}
+.chip .k { font: 500 var(--fs-2xs)/1 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.chip .v { font-family: var(--font-mono); font-weight: 700; color: var(--text); }
+.status-pill { max-width: 280px; }
+#status-text { overflow: hidden; text-overflow: ellipsis; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); flex: none; box-shadow: 0 0 0 3px var(--danger-soft); transition: background var(--t-med), box-shadow var(--t-med); }
+.dot.on { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); animation: dot-live 2.4s ease-in-out infinite; }
+@keyframes dot-live { 50% { box-shadow: 0 0 0 6px transparent; } }
+#hud-mode .v { color: var(--accent); }
+#hud-mode[data-kind="cop"] .v { color: var(--info); }
+#hud-mode[data-kind="ai"] .v { color: var(--violet); }
+#hud-mode[data-kind="idle"] .v { color: var(--muted); }
+#hud-cam .dot { width: 7px; height: 7px; box-shadow: none; background: var(--muted); }
+#hud-cam.on .dot { background: var(--ok); }
+
+.icon-btn {
+  width: 34px; height: 34px; display: grid; place-items: center;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-pill); color: var(--text-2);
+  transition: background var(--t-fast), color var(--t-fast);
+}
+.icon-btn:hover { background: var(--surface-3); color: var(--text); }
+.theme-dark-ic { display: none; }
+:root[data-theme="light"] .theme-light-ic { display: none; }
+:root[data-theme="light"] .theme-dark-ic { display: block; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .theme-light-ic { display: none; }
+  :root:not([data-theme="dark"]) .theme-dark-ic { display: block; }
+}
+
+.estop {
+  display: inline-flex; align-items: center; gap: var(--sp-2);
+  height: 42px; padding: 0 var(--sp-5);
+  border: 0; border-radius: var(--r-md);
+  background: linear-gradient(180deg, var(--danger), var(--danger-2));
+  color: var(--on-solid); font-weight: 800; font-size: var(--fs-md); letter-spacing: 0.08em;
+  box-shadow: 0 0 0 1px rgba(0,0,0,0.15) inset, 0 10px 24px -10px var(--danger);
+  transition: transform var(--t-fast), filter var(--t-fast);
+}
+.estop:hover { filter: brightness(1.08); }
+.estop:active, .estop.press { transform: scale(0.97); filter: brightness(0.92); }
+.estop kbd { font: 600 var(--fs-2xs)/1 var(--font-mono); padding: 3px 5px; border-radius: 4px; background: rgba(0,0,0,0.22); letter-spacing: 0; }
+
+/* ── SCAN ALERT BANNER ── */
+#scan-alert {
+  display: none; position: fixed; top: var(--sp-3); left: 50%; transform: translateX(-50%); z-index: 999;
+  max-width: calc(100% - 32px);
+  align-items: center; gap: var(--sp-2);
+  background: var(--danger-2); color: var(--on-solid);
+  padding: var(--sp-3) var(--sp-5); border-radius: var(--r-pill);
+  font-size: var(--fs-md); font-weight: 700; letter-spacing: 0.03em;
+  box-shadow: 0 12px 36px -8px var(--danger);
+  animation: alert-pulse 0.7s ease-in-out infinite alternate;
+}
+#scan-alert.visible { display: flex; }
+@keyframes alert-pulse { to { box-shadow: 0 12px 48px 0 var(--danger); } }
+
+/* ════════════════════════════════════════════════════════════════
+   LAYOUT
+   ════════════════════════════════════════════════════════════════ */
+.console {
+  width: 100%; max-width: 1560px; margin: 0 auto;
+  padding: var(--sp-5);
+  display: grid; gap: var(--sp-4);
+  grid-template-columns: minmax(0, 1.3fr) minmax(330px, 0.95fr) minmax(300px, 0.9fr);
+  align-items: start;
+}
+.col { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
+@media (max-width: 1280px) {
+  .console { grid-template-columns: minmax(0, 1.2fr) minmax(320px, 1fr); }
+  .col-systems { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+@media (max-width: 860px) {
+  .console { grid-template-columns: minmax(0, 1fr); padding: var(--sp-4); gap: var(--sp-3); }
+  .col, .col-systems { display: contents; }
+  #cam-card { order: 1; } #radar-card { order: 2; } #modes-card { order: 3; }
+  #drive-card { order: 4; } #tel-card { order: 5; } #voice-card { order: 6; } #log-card { order: 7; }
+  .topbar { padding: var(--sp-3) var(--sp-4); }
+}
+
+/* ════════════════════════════════════════════════════════════════
+   CARD
+   ════════════════════════════════════════════════════════════════ */
+.card {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--surface-2) 55%, transparent), transparent 120px), var(--surface);
+  border: 1px solid var(--border); border-radius: var(--r-xl);
+  padding: var(--sp-4); box-shadow: var(--shadow-1); min-width: 0;
+}
+.card-title {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap;
+  margin-bottom: var(--sp-3);
+}
+.card-title h2 {
+  display: flex; align-items: center; gap: var(--sp-2);
+  font: 600 var(--fs-2xs)/1 var(--font-mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted);
+}
+.card-title h2 .ic { color: var(--accent); width: 15px; height: 15px; }
+.card-actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.section-label { font: 600 var(--fs-2xs)/1 var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.divider { height: 1px; background: var(--border); margin: var(--sp-4) 0; border: 0; }
+
+/* Shared small button */
+.btn-sm {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 30px; padding: 0 var(--sp-3);
+  background: var(--surface-2); border: 1px solid var(--border-2); border-radius: var(--r-pill);
+  font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); white-space: nowrap;
+  transition: background var(--t-fast), color var(--t-fast), border-color var(--t-fast);
+}
+.btn-sm:hover { background: var(--surface-3); color: var(--text); }
+.btn-sm.active, .servo-track-btn.active { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+#ai-toggle-btn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.tag { font: 600 var(--fs-2xs)/1 var(--font-mono); letter-spacing: 0.1em; color: var(--muted); text-transform: uppercase; }
+
+/* ════════════════════════════════════════════════════════════════
+   CAMERA
+   ════════════════════════════════════════════════════════════════ */
+.viewport {
+  position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 62vh;
+  background: #05080c; border-radius: var(--r-lg); overflow: hidden;
+  border: 1px solid var(--border);
+}
+.viewport #cam-img { width: 100%; height: 100%; object-fit: contain; }
+.viewport::after { /* corner brackets HUD */
+  content: ""; position: absolute; inset: 12px; pointer-events: none; z-index: 3;
+  --b: rgba(103, 232, 249, 0.55);
+  background:
+    linear-gradient(var(--b), var(--b)) left top / 18px 2px no-repeat,
+    linear-gradient(var(--b), var(--b)) left top / 2px 18px no-repeat,
+    linear-gradient(var(--b), var(--b)) right top / 18px 2px no-repeat,
+    linear-gradient(var(--b), var(--b)) right top / 2px 18px no-repeat,
+    linear-gradient(var(--b), var(--b)) left bottom / 18px 2px no-repeat,
+    linear-gradient(var(--b), var(--b)) left bottom / 2px 18px no-repeat,
+    linear-gradient(var(--b), var(--b)) right bottom / 18px 2px no-repeat,
+    linear-gradient(var(--b), var(--b)) right bottom / 2px 18px no-repeat;
+}
+#cam-err {
+  position: absolute; inset: 0; align-items: center; justify-content: center; flex-direction: column; gap: var(--sp-2);
+  text-align: center; padding: var(--sp-6);
+  background:
+    repeating-linear-gradient(0deg, rgba(103,232,249,0.035) 0 1px, transparent 1px 4px),
+    radial-gradient(circle at 50% 45%, #0b1a24, #05080c 70%);
+  color: #9fb0c3;
+}
+.cam-search {
+  width: 64px; height: 64px; border-radius: 50%; position: relative; margin-bottom: var(--sp-2);
+  border: 1px solid rgba(103,232,249,0.35); display: grid; place-items: center; color: #67e8f9;
+}
+.cam-search::before, .cam-search::after {
+  content: ""; position: absolute; inset: -1px; border-radius: 50%;
+  border: 1px solid rgba(103,232,249,0.45); animation: ping 2.4s cubic-bezier(.2,.7,.3,1) infinite;
+}
+.cam-search::after { animation-delay: 1.2s; }
+@keyframes ping { from { transform: scale(1); opacity: 1; } to { transform: scale(1.9); opacity: 0; } }
+#cam-err-msg { color: #dbe5f0; font-weight: 600; font-size: var(--fs-md); }
+#cam-err-url { font: 500 var(--fs-xs)/1.4 var(--font-mono); color: #7f93a8; }
+#cam-retry-info { font: 500 var(--fs-2xs)/1.4 var(--font-mono); color: #6b7f94; letter-spacing: 0.08em; text-transform: uppercase; }
+#ai-status { font: 600 var(--fs-2xs)/1 var(--font-mono); letter-spacing: 0.1em; color: var(--muted); }
+#ai-detections {
+  margin-top: var(--sp-3); padding: var(--sp-2) var(--sp-3);
+  background: var(--inset); border: 1px solid var(--border); border-radius: var(--r-md);
+  font: 500 var(--fs-xs)/1.8 var(--font-mono); color: var(--accent); min-height: 34px;
+}
+
+/* ════════════════════════════════════════════════════════════════
+   RADAR / SONAR
+   ════════════════════════════════════════════════════════════════ */
+.scope {
+  position: relative; border-radius: var(--r-lg); overflow: hidden;
+  border: 1px solid #12352a; background: #020a08;
+  box-shadow: 0 0 0 1px rgba(52,211,153,0.06) inset, 0 20px 40px -24px rgba(16,185,129,0.4);
+}
+#radar-canvas { display: block; width: 100%; aspect-ratio: 2 / 1.12; }
+.radar-info {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); margin-top: var(--sp-3);
+}
+.readout {
+  background: var(--inset); border: 1px solid var(--border); border-radius: var(--r-md);
+  padding: var(--sp-2) var(--sp-3); min-width: 0;
+}
+.readout .k { display: block; font: 600 var(--fs-2xs)/1 var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.readout .v { font: 700 var(--fs-xl)/1 var(--font-mono); color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.readout .u { font: 500 var(--fs-xs)/1 var(--font-mono); color: var(--muted); margin-left: 2px; }
+.radar-badge {
+  display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 var(--sp-2);
+  border-radius: var(--r-pill); font: 700 var(--fs-2xs)/1 var(--font-mono); letter-spacing: 0.12em;
+  background: var(--ok-soft); color: var(--ok); border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent);
+}
+.radar-badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.radar-badge[data-state="object"] { background: var(--danger-soft); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+.radar-badge[data-state="scan"] { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.legend { display: flex; gap: var(--sp-3); flex-wrap: wrap; margin-top: var(--sp-2); font: 500 var(--fs-2xs)/1 var(--font-mono); color: var(--muted); letter-spacing: 0.06em; }
+.legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+
+/* ════════════════════════════════════════════════════════════════
+   MODES
+   ════════════════════════════════════════════════════════════════ */
+.mode-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
+.mode-btn {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  min-height: 68px; padding: var(--sp-3);
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-lg);
+  color: var(--text-2); font-size: var(--fs-sm); font-weight: 600; text-align: left;
+  transition: background var(--t-fast), border-color var(--t-fast), color var(--t-fast), transform var(--t-fast);
+  user-select: none;
+}
+.mode-btn .ic { color: var(--muted); transition: color var(--t-fast); }
+.mode-btn .num { position: absolute; top: 9px; right: 10px; font: 600 var(--fs-2xs)/1 var(--font-mono); color: var(--muted); opacity: 0.8; }
+.mode-btn:hover { background: var(--surface-3); color: var(--text); border-color: var(--border-2); }
+.mode-btn:active { transform: scale(0.98); }
+.mode-btn.active {
+  background: linear-gradient(160deg, var(--accent-soft), transparent 80%), var(--surface-2);
+  border-color: var(--accent); color: var(--text);
+  box-shadow: 0 0 0 1px var(--accent) inset, 0 8px 20px -12px var(--accent);
+}
+.mode-btn.active .ic { color: var(--accent); }
+.mode-btn.cop-mode.active { border-color: var(--info); box-shadow: 0 0 0 1px var(--info) inset, 0 8px 20px -12px var(--info); background: linear-gradient(160deg, var(--info-soft), transparent 80%), var(--surface-2); }
+.mode-btn.cop-mode.active .ic { color: var(--info); }
+.mode-btn.ai-mode .ic { color: var(--violet); }
+.mode-btn.ai-mode.active { border-color: var(--violet); box-shadow: 0 0 0 1px var(--violet) inset, 0 8px 20px -12px var(--violet); background: linear-gradient(160deg, var(--violet-soft), transparent 80%), var(--surface-2); }
+
+.mode-status {
+  margin-top: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md);
+  background: var(--inset); border: 1px solid var(--border);
+  font: 500 var(--fs-xs)/1.4 var(--font-mono); color: var(--text-2);
+  min-height: 38px; display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap;
+}
+.mode-status .badge {
+  padding: 3px 8px; border-radius: var(--r-sm); font-size: var(--fs-2xs); font-weight: 700; letter-spacing: 0.08em;
+  background: var(--ok-soft); border: 1px solid color-mix(in srgb, var(--ok) 50%, transparent); color: var(--ok);
+}
+.mode-status .badge.warn { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 50%, transparent); color: var(--danger); }
+.mode-status .badge.info { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, transparent); color: var(--accent); }
+.sub-panel { margin-top: var(--sp-3); }
+.field-label { display: block; font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); margin-bottom: 6px; }
+.select {
+  width: 100%; height: 40px; padding: 0 var(--sp-3);
+  background: var(--surface-2); border: 1px solid var(--violet); border-radius: var(--r-md);
+  color: var(--text); font-size: var(--fs-md); cursor: pointer;
+}
+#camfollow-status {
+  margin-top: var(--sp-2); padding: var(--sp-2) var(--sp-3);
+  background: var(--violet-soft); border: 1px solid color-mix(in srgb, var(--violet) 55%, transparent); border-radius: var(--r-md);
+  font: 500 var(--fs-xs)/1.4 var(--font-mono); color: var(--violet); text-align: center;
+}
+
+/* ════════════════════════════════════════════════════════════════
+   DRIVE
+   ════════════════════════════════════════════════════════════════ */
+.drive-top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-5); align-items: center; }
+@media (max-width: 420px) { .drive-top { grid-template-columns: 1fr; justify-items: center; } }
+.dpad {
+  display: grid; grid-template-columns: repeat(3, 68px); grid-template-rows: repeat(3, 68px); gap: 6px;
+  padding: 10px; border-radius: 28px;
+  background: radial-gradient(circle at 50% 50%, var(--surface-3), var(--inset) 70%);
+  border: 1px solid var(--border);
+}
+.dpad-btn {
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(180deg, var(--surface-3), var(--surface-2));
+  border: 1px solid var(--border-2); border-radius: var(--r-lg); color: var(--text);
+  transition: background var(--t-fast), transform var(--t-fast), box-shadow var(--t-fast), color var(--t-fast);
+  user-select: none; touch-action: none; -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 2px 0 rgba(0,0,0,0.35);
+}
+.dpad-btn .ic { width: 26px; height: 26px; stroke-width: 2.2; }
+.dpad-btn:hover { border-color: var(--accent); }
+.dpad-btn:active { transform: translateY(1px); box-shadow: none; }
+.dpad-btn.press { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); transform: translateY(1px); box-shadow: 0 0 22px -4px var(--accent); }
+.dpad-btn.stop-btn { border-radius: 50%; background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 55%, transparent); color: var(--danger); font: 800 var(--fs-2xs)/1 var(--font-sans); letter-spacing: 0.1em; }
+.dpad-btn.stop-btn:hover { border-color: var(--danger); }
+.dpad-btn.stop-btn.press { background: var(--danger); color: var(--on-solid); border-color: var(--danger); box-shadow: 0 0 22px -4px var(--danger); }
+
+.throttle { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; width: 100%; }
+.gauge-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); white-space: nowrap; }
+.speed-val { font: 700 var(--fs-2xl)/1 var(--font-mono); color: var(--text); font-variant-numeric: tabular-nums; }
+.speed-max { font: 500 var(--fs-xs)/1 var(--font-mono); color: var(--muted); }
+.speed-row { display: flex; align-items: center; gap: var(--sp-2); }
+.speed-label { font: 500 var(--fs-2xs)/1 var(--font-mono); color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; }
+.spd-btns { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+.spd-btn {
+  height: 40px; display: grid; place-items: center;
+  background: var(--surface-2); border: 1px solid var(--border-2); border-radius: var(--r-md);
+  font-size: var(--fs-xl); font-weight: 600; color: var(--text);
+  transition: background var(--t-fast), border-color var(--t-fast), transform var(--t-fast);
+}
+.spd-btn:hover { border-color: var(--accent); background: var(--surface-3); }
+.spd-btn:active { background: var(--accent); color: var(--accent-ink); transform: scale(0.98); }
+
+/* Range sliders (shared) */
+input[type=range] {
+  --pct: 50%;
+  flex: 1; min-width: 0; height: 28px; -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer;
+}
+input[type=range]::-webkit-slider-runnable-track {
+  height: 6px; border-radius: 3px;
+  background: linear-gradient(90deg, var(--accent) var(--pct), var(--surface-3) var(--pct));
+}
+input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--surface-3); }
+input[type=range]::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--accent); }
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%;
+  background: var(--surface); border: 3px solid var(--accent); box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+}
+input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--surface); border: 3px solid var(--accent); }
+input[type=range]:focus-visible { box-shadow: none; }
+input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: var(--ring); }
+
+.radar-steer {
+  display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap;
+  margin-top: var(--sp-4); padding: var(--sp-3); border-radius: var(--r-lg);
+  background: var(--inset); border: 1px solid var(--border);
+  transition: opacity var(--t-med);
+}
+.radar-steer-label { display: inline-flex; align-items: center; gap: 6px; font: 600 var(--fs-2xs)/1 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.radar-steer input[type=range] { flex: 1 1 140px; }
+.radar-angle-val { font: 700 var(--fs-md)/1 var(--font-mono); color: var(--accent); min-width: 42px; text-align: right; white-space: nowrap; }
+#radar-reset-btn.flash { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+
+.btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); margin-top: var(--sp-3); }
+.horn-btn, .autostop-btn, .prox-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
+  min-height: 44px; padding: 0 var(--sp-3); border-radius: var(--r-md);
+  font-size: var(--fs-sm); font-weight: 700; letter-spacing: 0.04em;
+  border: 1px solid var(--border-2); background: var(--surface-2); color: var(--text-2);
+  transition: background var(--t-fast), color var(--t-fast), border-color var(--t-fast), transform var(--t-fast);
+  user-select: none;
+}
+.horn-btn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: var(--warn-soft); touch-action: none; }
+.horn-btn:active { background: var(--warn); color: #1a1000; transform: scale(0.98); }
+.autostop-btn:hover, .prox-btn:hover { background: var(--surface-3); color: var(--text); }
+.autostop-btn.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.prox-btn { width: 100%; margin-top: var(--sp-2); }
+.prox-btn.armed { border-color: var(--ok); color: var(--ok); background: var(--ok-soft); }
+.prox-btn.danger { border-color: var(--danger); color: var(--on-solid); background: var(--danger); animation: prox-pulse 0.5s ease-in-out infinite alternate; }
+@keyframes prox-pulse { to { background: var(--danger-2); } }
+
+.lights-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); margin-top: var(--sp-3); }
+.light-ind {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: var(--sp-2) 4px; border-radius: var(--r-md);
+  font: 700 var(--fs-2xs)/1 var(--font-mono); letter-spacing: 0.12em;
+  background: var(--inset); border: 1px solid var(--border); color: var(--muted);
+  transition: all var(--t-fast);
+}
+.light-ind::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: 0.5; }
+.light-ind.on { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); box-shadow: 0 0 14px -2px color-mix(in srgb, var(--warn) 60%, transparent); }
+.light-ind.on::before { opacity: 1; }
+.light-ind.brake.on { background: var(--danger); border-color: var(--danger); color: var(--on-solid); box-shadow: 0 0 14px -2px var(--danger); }
+
+.kbd-row { display: flex; align-items: center; justify-content: center; gap: var(--sp-5); flex-wrap: wrap; margin-top: var(--sp-4); padding-top: var(--sp-4); border-top: 1px solid var(--border); }
+.kbd-cluster { display: grid; grid-template-columns: repeat(3, 32px); grid-template-rows: repeat(3, 32px); gap: 4px; }
+.kbd {
+  display: grid; place-items: center; border-radius: var(--r-sm);
+  background: var(--surface-2); border: 1px solid var(--border-2); border-bottom-width: 2px;
+  font: 600 var(--fs-2xs)/1 var(--font-mono); color: var(--muted);
+  transition: all var(--t-fast);
+}
+.kbd .ic { width: 13px; height: 13px; stroke-width: 2.4; }
+.kbd.active-key { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.kbd-legend { font-size: var(--fs-xs); color: var(--muted); line-height: 1.9; }
+.kbd-legend kbd { font: 600 var(--fs-2xs)/1 var(--font-mono); padding: 3px 6px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border-2); color: var(--text-2); }
+
+/* ════════════════════════════════════════════════════════════════
+   TELEMETRY
+   ════════════════════════════════════════════════════════════════ */
+.tel-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
+.tel-grid .readout .v { font-size: var(--fs-lg); }
+.bars { margin-top: var(--sp-3); display: flex; flex-direction: column; gap: 8px; }
+.bar { display: grid; grid-template-columns: 54px minmax(0, 1fr) 44px; align-items: center; gap: var(--sp-2); font-size: var(--fs-xs); color: var(--text-2); }
+.track { position: relative; height: 8px; background: var(--surface-3); border-radius: 4px; overflow: hidden; }
+.fill { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: var(--accent); border-radius: 4px; transition: width var(--t-med), left var(--t-med); }
+.fill.on-line { background: var(--ok); }
+.tick { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text); opacity: 0.7; }
+.bar .val { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); }
+.tel-empty { font-size: var(--fs-xs); color: var(--muted); margin-top: var(--sp-2); }
+
+/* ════════════════════════════════════════════════════════════════
+   VOICE
+   ════════════════════════════════════════════════════════════════ */
+#voice-status { font: 700 var(--fs-2xs)/1 var(--font-mono); letter-spacing: 0.12em; color: var(--muted); }
+.voice-btn {
+  width: 100%; min-height: 46px; display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
+  border-radius: var(--r-md); font-size: var(--fs-md); font-weight: 700;
+  border: 1px solid var(--border-2); background: var(--surface-2); color: var(--text-2);
+  transition: all var(--t-med);
+}
+.voice-btn:hover { background: var(--surface-3); color: var(--text); }
+.voice-btn.listening { border-color: var(--danger); color: var(--danger); background: var(--danger-soft); animation: mic-pulse 1.2s ease-in-out infinite alternate; }
+@keyframes mic-pulse { from { box-shadow: 0 0 0 0 var(--danger-soft); } to { box-shadow: 0 0 0 6px var(--danger-soft), 0 0 24px -6px var(--danger); } }
+.voice-transcript {
+  margin-top: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md);
+  background: var(--inset); border: 1px solid var(--border);
+  font: 500 var(--fs-sm)/1.4 var(--font-mono); color: var(--accent);
+  min-height: 38px; display: flex; align-items: center; gap: var(--sp-2);
+}
+.voice-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--sp-3); }
+.voice-chip {
+  padding: 4px 9px; border-radius: var(--r-pill); font: 500 var(--fs-2xs)/1.2 var(--font-mono);
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); transition: all var(--t-med);
+}
+.voice-chip.heard { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+
+/* ════════════════════════════════════════════════════════════════
+   LOG
+   ════════════════════════════════════════════════════════════════ */
+#log {
+  background: var(--inset); border: 1px solid var(--border); border-radius: var(--r-md);
+  padding: var(--sp-2) var(--sp-3); height: 180px; overflow-y: auto;
+  font: 400 var(--fs-xs)/1.65 var(--font-mono); color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+#log .ts { color: var(--muted); }
+#log div { animation: log-in var(--t-med) both; }
+@keyframes log-in { from { opacity: 0; transform: translateY(3px); } }
+
+/* Text colour helpers used by JS for live state */
+.t-ok { color: var(--ok) !important; } .t-warn { color: var(--warn) !important; }
+.t-danger { color: var(--danger) !important; } .t-accent { color: var(--accent) !important; }
+.t-muted { color: var(--muted) !important; }
+
+/* ── Phone tweaks ── */
+@media (max-width: 560px) {
+  .brand-sub { display: none; }
+  .hud { order: 3; width: 100%; }
+  .chip { height: 30px; padding: 0 10px; }
+  .status-pill { max-width: 100%; flex: 1 1 auto; min-width: 0; }
+  #hud-speed, #hud-cam { display: none; }
+  .estop { height: 40px; padding: 0 var(--sp-4); }
+  .estop kbd { display: none; }
+  .dpad { grid-template-columns: repeat(3, 76px); grid-template-rows: repeat(3, 76px); }
+  .mode-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mode-btn { min-height: 64px; padding: 10px; font-size: var(--fs-xs); }
+  .kbd-row { display: none; }
+  .horn-btn, .autostop-btn { font-size: var(--fs-xs); padding: 0 var(--sp-2); gap: 6px; letter-spacing: 0.02em; }
+  .readout .v { font-size: var(--fs-lg); }
+}
+@media (max-width: 360px) {
+  .dpad { grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(3, 64px); }
+}
+
+/* ── Reduced motion ── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+}
+</style>
+</head>
+<body>
+
+<!-- Icon sprite -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-logo" viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="11" rx="3"/><circle cx="9" cy="12.5" r="1.6"/><circle cx="15" cy="12.5" r="1.6"/><path d="M12 7V4M10 4h4M2 11v4M22 11v4"/></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/></symbol>
+    <symbol id="i-pad" viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="11" rx="5"/><path d="M7.5 10.5v4M5.5 12.5h4"/><circle cx="15.5" cy="11.5" r=".9"/><circle cx="17.8" cy="13.8" r=".9"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/></symbol>
+    <symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+    <symbol id="i-line" viewBox="0 0 24 24"><path d="M3 17c3 0 3-10 6-10s3 10 6 10 3-10 6-10"/></symbol>
+    <symbol id="i-radar" viewBox="0 0 24 24"><path d="M12 12L19 5"/><path d="M20 12a8 8 0 1 1-8-8"/><path d="M16 12a4 4 0 1 1-4-4"/><circle cx="12" cy="12" r="1"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8"/></symbol>
+    <symbol id="i-scan" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/><path d="M11 8v3l2 1"/></symbol>
+    <symbol id="i-siren" viewBox="0 0 24 24"><path d="M7 18v-6a5 5 0 0 1 10 0v6"/><path d="M4 18h16v3H4z"/><path d="M12 3v2M4.5 6l1.4 1.4M19.5 6l-1.4 1.4"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 8h3l2-3h8l2 3h3v11H3z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+    <symbol id="i-cross" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></symbol>
+    <symbol id="i-horn" viewBox="0 0 24 24"><path d="M3 10v4h3l7 5V5L6 10z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></symbol>
+    <symbol id="i-octagon" viewBox="0 0 24 24"><path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/><path d="M8.5 12h7"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></symbol>
+    <symbol id="i-recenter" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></symbol>
+  </defs>
+</svg>
+
+<!-- ── SCAN ALERT BANNER ── -->
+<div id="scan-alert" role="alert"><svg class="ic"><use href="#i-octagon"/></svg> OBJECT DETECTED — <span id="scan-detail"></span></div>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true"><svg class="ic ic-lg"><use href="#i-logo"/></svg></div>
+    <div class="brand-text">
+      <div class="logo">Robot <span>Car</span></div>
+      <div class="brand-sub">Mission Control</div>
+    </div>
+  </div>
+  <div class="hud" aria-label="Vehicle status">
+    <div class="chip status-pill" role="status" aria-live="polite" title="Link to the car">
+      <div class="dot" id="dot"></div>
+      <span id="status-text">Connecting…</span>
+    </div>
+    <div class="chip" id="hud-mode" data-kind="manual" title="Current drive mode">
+      <span class="k">Mode</span><span class="v" id="hud-mode-val">MANUAL</span>
+    </div>
+    <div class="chip" id="hud-speed" title="Motor speed (80–255)">
+      <span class="k">SPD</span><span class="v" id="hud-speed-val">180</span>
+    </div>
+    <div class="chip" id="hud-cam" title="Camera link">
+      <span class="dot"></span><span class="k">CAM</span>
+    </div>
+    <button class="icon-btn" id="theme-btn" type="button" onclick="toggleTheme()" aria-label="Switch light or dark theme" title="Switch theme">
+      <svg class="ic theme-light-ic"><use href="#i-sun"/></svg>
+      <svg class="ic theme-dark-ic"><use href="#i-moon"/></svg>
+    </button>
+  </div>
+  <button class="estop" id="estop" type="button" onclick="emergencyStop()" aria-keyshortcuts="Escape" title="Emergency stop (Esc)">
+    <svg class="ic"><use href="#i-octagon"/></svg> STOP <kbd>Esc</kbd>
+  </button>
+</header>
+
+<main class="console">
+
+  <!-- ═════════ COLUMN A: VISION ═════════ -->
+  <div class="col col-vision">
+
+    <!-- ── CAMERA ── -->
+    <section class="card" id="cam-card" aria-labelledby="cam-title">
+      <div class="card-title">
+        <h2 id="cam-title"><svg class="ic"><use href="#i-camera"/></svg>Camera Feed</h2>
+        <div class="card-actions">
+          <span id="ai-status">AI OFF</span>
+          <button id="servo-track-btn" class="btn-sm servo-track-btn" type="button" onclick="toggleServoTrack()" title="Pan servo to track detected object" aria-pressed="false">
+            <svg class="ic ic-sm"><use href="#i-cross"/></svg><span class="lbl">Track</span>
+          </button>
+          <button id="ai-toggle-btn" class="btn-sm" type="button" onclick="toggleAI()" aria-pressed="false">
+            <svg class="ic ic-sm"><use href="#i-eye"/></svg><span class="lbl">Enable AI</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="viewport">
+        <img id="cam-img" alt="Live camera feed from the robot"
+             style="display:none;"
+             onerror="camOnError()"
+             onload="camOnLoad()">
+
+        <!-- AI detection canvas — overlays the image -->
+        <canvas id="ai-canvas"
+          style="display:none;position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;"></canvas>
+
+        <div id="cam-err" style="display:flex;">
+          <div class="cam-search" aria-hidden="true"><svg class="ic ic-lg"><use href="#i-camera"/></svg></div>
+          <span id="cam-err-msg">Searching for ESP32 camera…</span>
+          <span id="cam-err-url">Power on the ESP32 board</span>
+          <span id="cam-retry-info">Server scanning network automatically</span>
+          <!-- hidden inputs kept for JS compatibility -->
+          <input id="cam-ip-input" type="hidden">
+        </div>
+      </div>
+
+      <!-- AI detections list -->
+      <div id="ai-detections" style="display:none;" aria-live="polite">
+        <span class="t-muted">Loading model…</span>
+      </div>
+    </section>
+
+    <!-- ── RADAR ── -->
+    <section class="card" id="radar-card" aria-labelledby="radar-title">
+      <div class="card-title">
+        <h2 id="radar-title"><svg class="ic"><use href="#i-radar"/></svg>Sonar Radar</h2>
+        <span class="radar-badge" id="r-status" data-state="scan">SCANNING</span>
+      </div>
+      <div class="scope">
+        <canvas id="radar-canvas" role="img" aria-label="Sonar sweep showing detected obstacles around the car"></canvas>
+      </div>
+      <div class="radar-info">
+        <div class="readout"><span class="k">Bearing</span><span class="v"><span id="r-angle">---</span><span class="u">°</span></span></div>
+        <div class="readout"><span class="k">Range</span><span class="v"><span id="r-dist">---</span><span class="u">cm</span></span></div>
+        <div class="readout"><span class="k">Closest</span><span class="v"><span id="r-closest">---</span><span class="u">cm</span></span></div>
+      </div>
+      <div class="legend" aria-hidden="true">
+        <span><i style="background:#fb4d6d"></i>&lt; 30 cm</span>
+        <span><i style="background:#fbbf24"></i>&lt; 80 cm</span>
+        <span><i style="background:#22d3ee"></i>far echo</span>
+        <span>Active in all modes</span>
+      </div>
+    </section>
+  </div>
+
+  <!-- ═════════ COLUMN B: DRIVE ═════════ -->
+  <div class="col col-drive">
+    <section class="card" id="drive-card" aria-labelledby="drive-title">
+      <div class="card-title">
+        <h2 id="drive-title"><svg class="ic"><use href="#i-pad"/></svg>Drive</h2>
+        <span class="tag">Hold to move</span>
+      </div>
+
+      <div class="drive-top">
+        <div class="dpad" aria-label="Direction pad">
+          <div></div>
+          <button class="dpad-btn" id="btn-F" data-cmd="F" data-stop="S" type="button" aria-label="Forward"><svg class="ic"><use href="#i-up"/></svg></button>
+          <div></div>
+          <button class="dpad-btn" id="btn-L" data-cmd="L" data-stop="S" type="button" aria-label="Left"><svg class="ic"><use href="#i-left"/></svg></button>
+          <button class="dpad-btn stop-btn" id="btn-S" data-cmd="S" type="button" aria-label="Stop">STOP</button>
+          <button class="dpad-btn" id="btn-R" data-cmd="R" data-stop="S" type="button" aria-label="Right"><svg class="ic"><use href="#i-right"/></svg></button>
+          <div></div>
+          <button class="dpad-btn" id="btn-B" data-cmd="B" data-stop="S" type="button" aria-label="Backward"><svg class="ic"><use href="#i-down"/></svg></button>
+          <div></div>
+        </div>
+
+        <!-- ── SPEED ── -->
+        <div class="throttle" aria-labelledby="speed-title">
+          <div class="gauge-row">
+            <span class="section-label" id="speed-title">Throttle</span>
+            <span><span class="speed-val" id="speed-val">180</span> <span class="speed-max">/ 255</span></span>
+          </div>
+          <div class="speed-row">
+            <span class="speed-label">Slow</span>
+            <input type="range" id="speed-slider" min="80" max="255" value="180" step="20" aria-label="Speed">
+            <span class="speed-label">Fast</span>
+          </div>
+          <div class="spd-btns">
+            <button class="spd-btn" type="button" onclick="send('-')" aria-label="Slower">−</button>
+            <button class="spd-btn" type="button" onclick="send('+')" aria-label="Faster">+</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Radar direction slider -->
+      <div class="radar-steer" id="radar-steer-row">
+        <span class="radar-steer-label"><svg class="ic ic-sm"><use href="#i-radar"/></svg>Servo aim</span>
+        <input type="range" id="radar-slider" min="0" max="180" value="90" step="5" aria-label="Radar servo angle">
+        <span class="radar-angle-val"><span id="radar-angle-val">90</span>°</span>
+        <button id="radar-reset-btn" class="btn-sm" type="button" onclick="resetRadar()" title="Centre radar to 90°">
+          <svg class="ic ic-sm"><use href="#i-recenter"/></svg>Centre
+        </button>
+      </div>
+
+      <!-- Horn + Auto-stop row -->
+      <div class="btn-row">
+        <button class="horn-btn" id="horn-btn" type="button" onpointerdown="hornDown()" onpointerup="hornUp()" onpointerleave="hornUp()">
+          <svg class="ic"><use href="#i-horn"/></svg>HORN
+        </button>
+        <button class="autostop-btn" id="autostop-btn" type="button" onclick="toggleAutoStop()" aria-pressed="false">
+          <svg class="ic"><use href="#i-octagon"/></svg><span class="lbl">AUTO-STOP OFF</span>
+        </button>
+      </div>
+
+      <!-- Proximity guard -->
+      <button class="prox-btn" id="prox-btn" type="button" onclick="toggleProx()" aria-pressed="false">
+        <svg class="ic"><use href="#i-shield-check"/></svg><span class="lbl">GUARD OFF · warns at 30 cm</span>
+      </button>
+
+      <!-- Vehicle lights — mirrors the car's physical turn signal / brake LEDs -->
+      <div class="lights-row" aria-label="Vehicle lights">
+        <div class="light-ind" id="light-left">LEFT</div>
+        <div class="light-ind brake" id="light-brake">BRAKE</div>
+        <div class="light-ind" id="light-right">RIGHT</div>
+      </div>
+
+      <!-- Keyboard hints -->
+      <div class="kbd-row" aria-hidden="true">
+        <div class="kbd-cluster">
+          <div></div><div class="kbd" id="kbd-F"><svg class="ic"><use href="#i-up"/></svg></div><div></div>
+          <div class="kbd" id="kbd-L"><svg class="ic"><use href="#i-left"/></svg></div>
+          <div class="kbd" id="kbd-S">■</div>
+          <div class="kbd" id="kbd-R"><svg class="ic"><use href="#i-right"/></svg></div>
+          <div></div><div class="kbd" id="kbd-B"><svg class="ic"><use href="#i-down"/></svg></div><div></div>
+        </div>
+        <div class="kbd-legend">
+          <kbd>↑↓←→</kbd> or <kbd>W A S D</kbd> drive<br>
+          <kbd>Space</kbd> stop · <kbd>Esc</kbd> emergency stop
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ═════════ COLUMN C: SYSTEMS ═════════ -->
+  <div class="col col-systems">
+
+    <!-- ── MODES ── -->
+    <section class="card" id="modes-card" aria-labelledby="modes-title">
+      <div class="card-title">
+        <h2 id="modes-title"><svg class="ic"><use href="#i-activity"/></svg>Mode</h2>
+      </div>
+      <div class="mode-grid">
+        <button class="mode-btn"        data-cmd="0" id="mode-0" type="button"><svg class="ic"><use href="#i-power"/></svg>Standby<span class="num">0</span></button>
+        <button class="mode-btn active" data-cmd="1" id="mode-1" type="button"><svg class="ic"><use href="#i-pad"/></svg>Manual<span class="num">1</span></button>
+        <button class="mode-btn"        data-cmd="2" id="mode-2" type="button"><svg class="ic"><use href="#i-shield"/></svg>Obstacle<span class="num">2</span></button>
+        <button class="mode-btn"        data-cmd="3" id="mode-3" type="button"><svg class="ic"><use href="#i-line"/></svg>Line<span class="num">3</span></button>
+        <button class="mode-btn"        data-cmd="4" id="mode-4" type="button"><svg class="ic"><use href="#i-radar"/></svg>Radar<span class="num">4</span></button>
+        <button class="mode-btn"        data-cmd="5" id="mode-5" type="button"><svg class="ic"><use href="#i-target"/></svg>Follow<span class="num">5</span></button>
+        <button class="mode-btn"        data-cmd="6" id="mode-6" type="button"><svg class="ic"><use href="#i-scan"/></svg>Fast Scan<span class="num">6</span></button>
+        <button class="mode-btn cop-mode" data-cmd="7" id="mode-7" type="button"><svg class="ic"><use href="#i-siren"/></svg>Cop<span class="num">7</span></button>
+        <button class="mode-btn ai-mode" id="mode-camfollow" type="button" onclick="toggleCamFollow()"><svg class="ic"><use href="#i-eye"/></svg>AI Follow<span class="num">AI</span></button>
+      </div>
+      <div class="mode-status" id="mode-status" aria-live="polite">
+        <span class="t-muted">Ready</span>
+      </div>
+      <!-- Cop lock button — only shown in cop mode -->
+      <div id="cop-controls" class="sub-panel" style="display:none;">
+        <button class="autostop-btn" id="cop-lock-btn" type="button" onclick="toggleCopLock()" style="width:100%">
+          <svg class="ic"><use href="#i-lock"/></svg><span class="lbl">RADAR SWEEP</span>
+        </button>
+      </div>
+      <!-- AI Follow target selector -->
+      <div id="camfollow-controls" class="sub-panel" style="display:none;">
+        <label class="field-label" for="camfollow-target">Follow target</label>
+        <select id="camfollow-target" class="select">
+          <option value="person">Person</option>
+          <option value="cat">Cat</option>
+          <option value="dog">Dog</option>
+          <option value="bottle">Bottle</option>
+          <option value="cup">Cup</option>
+          <option value="cell phone">Phone</option>
+          <option value="backpack">Backpack</option>
+          <option value="ball">Ball</option>
+          <option value="chair">Chair</option>
+          <option value="any">Any (largest object)</option>
+        </select>
+      </div>
+      <!-- AI Follow status -->
+      <div id="camfollow-status" style="display:none;" aria-live="polite">
+        AI Follow — <span id="camfollow-info">loading model…</span>
+      </div>
+    </section>
+
+    <!-- ── TELEMETRY ── -->
+    <section class="card" id="tel-card" aria-labelledby="tel-title">
+      <div class="card-title">
+        <h2 id="tel-title"><svg class="ic"><use href="#i-gauge"/></svg>Telemetry</h2>
+        <span class="tag" id="tel-age">no data</span>
+      </div>
+      <div class="tel-grid">
+        <div class="readout"><span class="k">Wi-Fi</span><span class="v"><span id="tel-rssi">–</span><span class="u">dBm</span></span></div>
+        <div class="readout"><span class="k">Uptime</span><span class="v" id="tel-up">–</span></div>
+        <div class="readout"><span class="k">Obstacle</span><span class="v"><span id="tel-obst">–</span><span class="u">cm</span></span></div>
+      </div>
+      <div class="bars" aria-label="Motor output">
+        <div class="section-label">Motors</div>
+        <div class="bar"><span>Left</span><div class="track"><div class="tick" style="left:50%"></div><div class="fill" id="tel-mL"></div></div><span class="val" id="tel-mLv">–</span></div>
+        <div class="bar"><span>Right</span><div class="track"><div class="tick" style="left:50%"></div><div class="fill" id="tel-mR"></div></div><span class="val" id="tel-mRv">–</span></div>
+      </div>
+      <div class="bars" aria-label="Line sensors">
+        <div class="section-label">Line sensors <span class="t-muted" style="letter-spacing:0">· mark = threshold</span></div>
+        <div class="bar"><span>Left</span><div class="track"><div class="fill" id="tel-lL"></div><div class="tick" data-thresh></div></div><span class="val" id="tel-lLv">–</span></div>
+        <div class="bar"><span>Middle</span><div class="track"><div class="fill" id="tel-lM"></div><div class="tick" data-thresh></div></div><span class="val" id="tel-lMv">–</span></div>
+        <div class="bar"><span>Right</span><div class="track"><div class="fill" id="tel-lR"></div><div class="tick" data-thresh></div></div><span class="val" id="tel-lRv">–</span></div>
+      </div>
+      <div class="tel-empty" id="tel-empty">Live motor and line readings appear while the phone app (/app) is connected and the car runs current firmware.</div>
+    </section>
+
+    <!-- ── VOICE COMMANDS ── -->
+    <section class="card" id="voice-card" aria-labelledby="voice-title">
+      <div class="card-title">
+        <h2 id="voice-title"><svg class="ic"><use href="#i-mic"/></svg>Voice Commands</h2>
+        <span id="voice-status">OFF</span>
+      </div>
+      <button id="voice-btn" class="voice-btn" type="button" onclick="toggleVoice()">
+        <svg class="ic"><use href="#i-mic"/></svg><span class="lbl">Enable Voice Commands</span>
+      </button>
+      <div class="voice-transcript" id="voice-transcript" aria-live="polite">
+        <span class="t-muted">Say a command after enabling the microphone…</span>
+      </div>
+      <div class="voice-chips" id="voice-chips">
+        <span class="voice-chip" data-kw="forward">forward</span>
+        <span class="voice-chip" data-kw="backward">backward</span>
+        <span class="voice-chip" data-kw="left">left</span>
+        <span class="voice-chip" data-kw="right">right</span>
+        <span class="voice-chip" data-kw="stop">stop</span>
+        <span class="voice-chip" data-kw="faster">faster</span>
+        <span class="voice-chip" data-kw="slower">slower</span>
+        <span class="voice-chip" data-kw="horn">horn</span>
+        <span class="voice-chip" data-kw="manual">manual</span>
+        <span class="voice-chip" data-kw="obstacle">obstacle</span>
+        <span class="voice-chip" data-kw="radar">radar</span>
+        <span class="voice-chip" data-kw="follow">follow</span>
+        <span class="voice-chip" data-kw="cop">cop mode</span>
+        <span class="voice-chip" data-kw="ai">enable AI</span>
+        <span class="voice-chip" data-kw="track">AI follow</span>
+        <span class="voice-chip" data-kw="guard">guard</span>
+      </div>
+    </section>
+
+    <!-- ── LOG ── -->
+    <section class="card" id="log-card" aria-labelledby="log-title">
+      <div class="card-title">
+        <h2 id="log-title"><svg class="ic"><use href="#i-terminal"/></svg>Arduino Log</h2>
+      </div>
+      <div id="log" role="log" aria-live="off"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  UI HELPERS (visual only)
+// ═══════════════════════════════════════════════════════
+function setLabel(el, text) {
+  if (!el) return;
+  const l = el.querySelector('.lbl');
+  if (l) l.textContent = text; else el.textContent = text;
+}
+function paintRange(r) {
+  const min = +r.min || 0, max = +r.max || 100;
+  r.style.setProperty('--pct', ((r.value - min) / (max - min) * 100) + '%');
+}
+function toggleTheme() {
+  const root = document.documentElement;
+  const cur = root.dataset.theme || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  const next = cur === 'light' ? 'dark' : 'light';
+  root.dataset.theme = next;
+  try { localStorage.setItem('rc.theme', next); } catch (e) {}
+}
+const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+// ═══════════════════════════════════════════════════════
+//  RADAR ENGINE
+// ═══════════════════════════════════════════════════════
+const canvas  = document.getElementById('radar-canvas');
+const ctx     = canvas.getContext('2d');
+const MAX_CM  = 200;
+const DEG     = Math.PI / 180;
+// Scope palette: the sonar screen is an instrument display, dark in both themes.
+const SC = {
+  ring: 'rgba(52, 211, 153, 0.22)', ringMinor: 'rgba(52, 211, 153, 0.09)',
+  label: 'rgba(110, 231, 183, 0.75)', beam: '52, 211, 153',
+  near: '251, 77, 109', mid: '251, 191, 36', far: '34, 211, 238'
+};
+let RW = 0, RH = 0;
+
+// Resize canvas to its CSS box at device pixel ratio (crisp on retina)
+function resizeCanvas() {
+  const rect = canvas.getBoundingClientRect();
+  const dpr  = Math.min(window.devicePixelRatio || 1, 2);
+  RW = Math.max(200, rect.width);
+  RH = Math.max(112, rect.height);
+  canvas.width  = Math.round(RW * dpr);
+  canvas.height = Math.round(RH * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+resizeCanvas();
+window.addEventListener('resize', () => { resizeCanvas(); clearRadar(); });
+if (window.ResizeObserver) new ResizeObserver(() => resizeCanvas()).observe(canvas);
+
+// Storage: per-degree distance + fade alpha
+const dists  = new Float32Array(181).fill(MAX_CM);
+const alphas = new Float32Array(181).fill(0);   // 0–1
+let sweepAngle = 90;   // current sweep angle (0=left, 180=right)
+let beamAngle  = 90;   // smoothed angle used for drawing
+let beamDir    = 1;    // which way the sweep is travelling (for the trail)
+
+function clearRadar() {
+  dists.fill(MAX_CM);
+  alphas.fill(0);
+}
+
+// Arduino angle → canvas arc angle (0°=left, 90°=up, 180°=right)
+const th = a => (a - 180) * DEG;
+
+function radarGeom() {
+  const cx = RW / 2, cy = RH - 22;
+  const maxR = Math.max(40, Math.min(RW / 2 - 34, cy - 20));
+  return { cx, cy, maxR };
+}
+
+// toXY: convert (arduino angle, distance cm) → canvas pixel
+function toXY(angleDeg, distCm) {
+  const { cx, cy, maxR } = radarGeom();
+  const r = Math.min(distCm, MAX_CM) / MAX_CM * maxR;
+  const rad = (180 - angleDeg) * DEG;
+  return { x: cx + r * Math.cos(rad), y: cy - r * Math.sin(rad) };
+}
+
+function echoRGB(d) { return d < 30 ? SC.near : d < 80 ? SC.mid : SC.far; }
+
+function drawRadar(ts) {
+  const W = RW, H = RH;
+  const { cx, cy, maxR } = radarGeom();
+
+  // ── 1. Background ──
+  ctx.clearRect(0, 0, W, H);
+  const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, maxR * 1.25);
+  bg.addColorStop(0, '#07261c'); bg.addColorStop(0.65, '#03150f'); bg.addColorStop(1, '#020a08');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+  // Smooth the beam toward the latest reported angle
+  if (REDUCED_MOTION.matches) beamAngle = sweepAngle;
+  else beamAngle += (sweepAngle - beamAngle) * 0.28;
+
+  // ── 2. Danger zone (guard warns at 30 cm) ──
+  const dz = 30 / MAX_CM * maxR;
+  const dzg = ctx.createRadialGradient(cx, cy, 0, cx, cy, dz);
+  dzg.addColorStop(0, 'rgba(251, 77, 109, 0.02)'); dzg.addColorStop(1, 'rgba(251, 77, 109, 0.14)');
+  ctx.fillStyle = dzg;
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, dz, Math.PI, 0); ctx.closePath(); ctx.fill();
+
+  // ── 3. Grid: minor rings, major rings, radials, ticks ──
+  ctx.lineWidth = 1;
+  for (let d = 25; d < MAX_CM; d += 50) {
+    ctx.strokeStyle = SC.ringMinor; ctx.setLineDash([2, 4]);
+    ctx.beginPath(); ctx.arc(cx, cy, d / MAX_CM * maxR, Math.PI, 0); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.font = '500 10px "JetBrains Mono", Menlo, monospace';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  [50, 100, 150, 200].forEach(d => {
+    const r = d / MAX_CM * maxR;
+    ctx.strokeStyle = SC.ring;
+    ctx.beginPath(); ctx.arc(cx, cy, r, Math.PI, 0); ctx.stroke();
+    ctx.fillStyle = SC.label;
+    ctx.fillText(d, cx + r, cy + 6);
+    ctx.fillText(d, cx - r, cy + 6);
+  });
+  [0, 30, 60, 90, 120, 150, 180].forEach(a => {
+    const rad = (180 - a) * DEG;
+    ctx.strokeStyle = SC.ringMinor;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + maxR * Math.cos(rad), cy - maxR * Math.sin(rad)); ctx.stroke();
+    ctx.fillStyle = SC.label; ctx.textBaseline = 'middle';
+    ctx.fillText(a + '°', cx + (maxR + 17) * Math.cos(rad), cy - (maxR + 12) * Math.sin(rad) - (a === 0 || a === 180 ? 0 : 2));
+  });
+  ctx.textBaseline = 'top';
+  ctx.strokeStyle = SC.ring;
+  for (let a = 0; a <= 180; a += 10) {
+    const rad = (180 - a) * DEG, len = a % 30 === 0 ? 7 : 4;
+    ctx.beginPath();
+    ctx.moveTo(cx + maxR * Math.cos(rad), cy - maxR * Math.sin(rad));
+    ctx.lineTo(cx + (maxR - len) * Math.cos(rad), cy - (maxR - len) * Math.sin(rad));
+    ctx.stroke();
+  }
+  // Baseline
+  ctx.strokeStyle = SC.ring;
+  ctx.beginPath(); ctx.moveTo(cx - maxR - 6, cy); ctx.lineTo(cx + maxR + 6, cy); ctx.stroke();
+
+  // ── 4. Sweep trail (phosphor wedge behind the beam) ──
+  const TRAIL = 30;
+  for (let i = 0; i < TRAIL; i++) {
+    const a1 = Math.max(0, Math.min(180, beamAngle - beamDir * i));
+    const a2 = Math.max(0, Math.min(180, beamAngle - beamDir * (i + 1)));
+    if (a1 === a2) continue;
+    ctx.fillStyle = `rgba(${SC.beam}, ${0.20 * Math.pow(1 - i / TRAIL, 1.6)})`;
+    ctx.beginPath(); ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, maxR, th(Math.min(a1, a2)), th(Math.max(a1, a2)), false);
+    ctx.closePath(); ctx.fill();
+  }
+
+  // ── 5. Echoes: occupied shadow + bright contact arc (fade over time) ──
+  for (let a = 0; a <= 180; a++) {
+    if (alphas[a] < 0.01 || dists[a] >= MAX_CM) continue;
+    const r   = dists[a] / MAX_CM * maxR;
+    const rgb = echoRGB(dists[a]);
+    const t1  = th(Math.max(0, a - 2)), t2 = th(Math.min(180, a + 2));
+    ctx.fillStyle = `rgba(${rgb}, ${alphas[a] * 0.10})`;
+    ctx.beginPath(); ctx.arc(cx, cy, maxR, t1, t2, false); ctx.arc(cx, cy, r, t2, t1, true); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = `rgba(${rgb}, ${alphas[a] * 0.95})`;
+    ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(cx, cy, r, t1, t2, false); ctx.stroke();
+    // Decay alpha slowly
+    alphas[a] = Math.max(0, alphas[a] - 0.003);
+  }
+  ctx.lineWidth = 1; ctx.lineCap = 'butt';
+
+  // ── 6. Beam ──
+  const br = (180 - beamAngle) * DEG;
+  const bx = cx + maxR * Math.cos(br), by = cy - maxR * Math.sin(br);
+  const bgrad = ctx.createLinearGradient(cx, cy, bx, by);
+  bgrad.addColorStop(0, `rgba(${SC.beam}, 0.15)`); bgrad.addColorStop(1, `rgba(${SC.beam}, 0.95)`);
+  ctx.save();
+  ctx.shadowColor = `rgba(${SC.beam}, 0.9)`; ctx.shadowBlur = 12;
+  ctx.strokeStyle = bgrad; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(bx, by); ctx.stroke();
+  ctx.restore();
+
+  // ── 7. Live contact at current angle (pulsing) ──
+  if (dists[sweepAngle] < MAX_CM) {
+    const pt = toXY(sweepAngle, dists[sweepAngle]);
+    const rgb = echoRGB(dists[sweepAngle]);
+    const ph = REDUCED_MOTION.matches ? 0.5 : ((ts || 0) % 1200) / 1200;
+    ctx.strokeStyle = `rgba(${rgb}, ${0.8 * (1 - ph)})`; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(pt.x, pt.y, 5 + ph * 12, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(pt.x, pt.y, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 1;
+  }
+
+  // ── 8. Vehicle marker at the origin ──
+  ctx.fillStyle = '#07261c'; ctx.strokeStyle = `rgba(${SC.beam}, 0.9)`; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(cx, cy - 11); ctx.lineTo(cx + 8, cy); ctx.lineTo(cx - 8, cy); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.lineWidth = 1;
+
+  // Corner captions
+  ctx.fillStyle = SC.label; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.fillText('SONAR · ' + MAX_CM + ' CM', 10, 9);
+  ctx.textAlign = 'right';
+  ctx.fillText('BRG ' + String(Math.round(beamAngle)).padStart(3, '0') + '°', W - 10, 9);
+
+  requestAnimationFrame(drawRadar);
+}
+requestAnimationFrame(drawRadar);
+
+// Closest live echo readout (cheap, 4×/s)
+setInterval(() => {
+  let best = MAX_CM;
+  for (let a = 0; a <= 180; a++) if (alphas[a] > 0.25 && dists[a] < best) best = dists[a];
+  const el = document.getElementById('r-closest');
+  el.textContent = best < MAX_CM ? Math.round(best) : '---';
+  el.className = best < 30 ? 't-danger' : best < 80 ? 't-warn' : '';
+}, 250);
+
+
+// ═══════════════════════════════════════════════════════
+//  SOCKET & COMMANDS
+// ═══════════════════════════════════════════════════════
+const socket = io();
+const dot    = document.getElementById('dot');
+const stxt   = document.getElementById('status-text');
+const log    = document.getElementById('log');
+const slider = document.getElementById('speed-slider');
+const sval   = document.getElementById('speed-val');
+const rAngle = document.getElementById('r-angle');
+const rDist  = document.getElementById('r-dist');
+const rStat  = document.getElementById('r-status');
+const lightLeft  = document.getElementById('light-left');
+const lightRight = document.getElementById('light-right');
+const lightBrake = document.getElementById('light-brake');
+const hudSpeed   = document.getElementById('hud-speed-val');
+
+// Drop commands while the server link is down. Socket.IO would otherwise buffer them
+// and replay stale drive commands after a reconnect.
+function send(cmd) {
+  if (!socket.connected) return false;
+  socket.emit('command', { cmd });
+  return true;
+}
+
+function setSpeedReadout(v) {
+  sval.textContent = v;
+  hudSpeed.textContent = v;
+  paintRange(slider);
+}
+
+// Emergency stop: halt AI Follow (it would keep re-sending drive commands) and stop the motors.
+// 'S' alone is ignored by the firmware in Obstacle/Line/Follow, so also drop to STANDBY ('0'),
+// and repeat the stop shortly after in case a drive command was still in flight.
+function emergencyStop() {
+  if (camFollowActive) toggleCamFollow();
+  releaseAllDrive(false);
+  send('S');
+  send('0');
+  setTimeout(() => send('S'), 300);
+  stopCopSiren();
+  const b = document.getElementById('estop');
+  b.classList.add('press');
+  setTimeout(() => b.classList.remove('press'), 180);
+  addLog('⛔ Emergency stop');
+}
+
+// ── Audio engine ──
+let _audioCtx = null;
+function _unlockAudio() {
+  if (!_audioCtx) _audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (_audioCtx.state === 'suspended') _audioCtx.resume();
+}
+document.addEventListener('pointerdown', _unlockAudio, { once: false });
+document.addEventListener('keydown',     _unlockAudio, { once: false });
+
+// Real warning alarm: fast repeating beep-beep-beep
+let lastAlertTime = 0;
+function playAlert() {
+  const now = Date.now();
+  if (now - lastAlertTime < 2500) return;
+  lastAlertTime = now;
+  _unlockAudio();
+  const ctx = _audioCtx;
+  if (!ctx || ctx.state !== 'running') return;
+  try {
+    const t = ctx.currentTime;
+    // 4 sharp beeps at 1000 Hz — classic alarm pattern
+    for (let i = 0; i < 4; i++) {
+      const osc  = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const s = t + i * 0.28;
+      osc.type = 'square';
+      osc.frequency.value = 1000;
+      gain.gain.setValueAtTime(0, s);
+      gain.gain.linearRampToValueAtTime(0.3, s + 0.01);
+      gain.gain.setValueAtTime(0.3, s + 0.15);
+      gain.gain.linearRampToValueAtTime(0, s + 0.18);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(s); osc.stop(s + 0.2);
+    }
+  } catch(e) {}
+}
+
+// Horn — realistic car horn via Web Audio API (two-tone + harmonics)
+let _hornNodes = null;
+function hornDown() {
+  _unlockAudio();
+  if (_hornNodes) return;
+  const ctx = _audioCtx;
+
+  // Car horns use two dominant frequencies (like a "beep" chord)
+  const freqs = [392, 523];  // G4 + C5 — classic car horn pair
+  _hornNodes = [];
+
+  freqs.forEach(freq => {
+    // Main oscillator — sawtooth for buzzy horn character
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(freq, ctx.currentTime);
+
+    // Slight vibrato — real horns wobble a little
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 12;  // 12 Hz wobble
+    const lfoGain = ctx.createGain();
+    lfoGain.gain.value = 4;    // ±4 Hz pitch wobble
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc.frequency);
+
+    // Gain + quick attack to avoid click
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.28, ctx.currentTime + 0.015);
+
+    // Low-pass filter — cut harshness above 2kHz
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 2000;
+    filter.Q.value = 1.5;
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.start();
+    lfo.start();
+    _hornNodes.push(osc, lfo, gain);
+  });
+}
+
+function hornUp() {
+  if (!_hornNodes) return;
+  const ctx = _audioCtx;
+  // Quick fade out to avoid click
+  _hornNodes.forEach(n => {
+    if (n instanceof GainNode) {
+      n.gain.setValueAtTime(n.gain.value, ctx.currentTime);
+      n.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.04);
+    }
+  });
+  setTimeout(() => {
+    if (_hornNodes) {
+      _hornNodes.forEach(n => { try { n.stop(); } catch(e) {} });
+      _hornNodes = null;
+    }
+  }, 60);
+}
+
+// Cop siren — loops the real MP3 while in cop mode
+const copSirenAudio = new Audio('/static/siren.mp3');
+copSirenAudio.loop   = true;
+copSirenAudio.volume = 0.85;
+function startCopSiren() {
+  _unlockAudio();
+  copSirenAudio.currentTime = 0;
+  copSirenAudio.play().catch(() => {});
+}
+function stopCopSiren() {
+  copSirenAudio.pause();
+  copSirenAudio.currentTime = 0;
+}
+
+// Cop radar lock toggle
+let copRadarLocked = false;
+function toggleCopLock() {
+  send('K');
+}
+function setCopLockUI(locked) {
+  copRadarLocked = locked;
+  const btn = document.getElementById('cop-lock-btn');
+  if (!btn) return;
+  btn.className = 'autostop-btn' + (locked ? ' on' : '');
+  setLabel(btn, locked ? 'RADAR LOCKED' : 'RADAR SWEEP');
+}
+
+// Auto-stop toggle
+let autoStopOn = false;
+function toggleAutoStop() {
+  send('A');
+}
+function setAutoStopUI(on) {
+  autoStopOn = on;
+  const btn = document.getElementById('autostop-btn');
+  btn.className = 'autostop-btn' + (on ? ' on' : '');
+  btn.setAttribute('aria-pressed', on);
+  setLabel(btn, on ? 'AUTO-STOP ON' : 'AUTO-STOP OFF');
+}
+
+socket.on('connect',    () => { addLog('★ App connected to server'); });
+socket.on('disconnect', () => { dot.classList.remove('on'); stxt.textContent = 'Server offline'; addLog('✗ Server offline'); });
+
+socket.on('arduino_msg', d => {
+  const msg = d.data;
+
+  // Radar data: "angle,distance"
+  if (/^\d+,\d+$/.test(msg)) {
+    const [a, dist] = msg.split(',').map(Number);
+    if (a >= 0 && a <= 180) {
+      if (a !== sweepAngle) beamDir = a > sweepAngle ? 1 : -1;
+      sweepAngle   = a;
+      dists[a]     = dist;
+      alphas[a]    = dist < MAX_CM ? 1.0 : Math.max(0, alphas[a] - 0.1);
+      rAngle.textContent = a;
+      rDist.textContent  = dist < MAX_CM ? dist : '---';
+      rStat.textContent  = dist < MAX_CM ? 'OBJECT' : 'CLEAR';
+      rStat.dataset.state = dist < MAX_CM ? 'object' : 'clear';
+      if (currentModeId === 'mode-1') syncRadarSlider(a);
+    }
+    return;
+  }
+
+  // Live telemetry (sent while a heartbeat client such as /app is connected)
+  if (msg.startsWith('TEL:')) { onTelemetry(msg); return; }
+
+  // Vehicle lights — turn signals + brake
+  if (msg.startsWith('LT:')) {
+    const s = msg.slice(3);
+    if (s === 'L_ON')      lightLeft.classList.add('on');
+    else if (s === 'L_OFF')  lightLeft.classList.remove('on');
+    else if (s === 'R_ON')   lightRight.classList.add('on');
+    else if (s === 'R_OFF')  lightRight.classList.remove('on');
+    else if (s === 'BRAKE_ON')  lightBrake.classList.add('on');
+    else if (s === 'BRAKE_OFF') lightBrake.classList.remove('on');
+    return;
+  }
+
+  // Proximity guard
+  if (msg.startsWith('PROX:')) {
+    if (msg === 'PROX:ON')  { setProxUI(true, false);  addLog('🛡️ Guard ON'); return; }
+    if (msg === 'PROX:OFF') { setProxUI(false, false); addLog('🛡️ Guard OFF'); return; }
+    if (msg.startsWith('PROX:BLOCKED')) {
+      const dist = parseInt(msg.split(',')[1]) || 0;
+      setProxUI(true, true);
+      addLog(`🚫 BLOCKED — only ${dist} cm! Go back or turn.`);
+      playAlert();
+    } else if (msg.startsWith('PROX:ALERT')) {
+      const dist = parseInt(msg.split(',')[1]) || 0;
+      setProxUI(true, true);
+      addLog(`⚠️ DANGER! ${dist} cm ahead`);
+      playAlert();
+    } else if (msg === 'PROX:CLEAR') {
+      setProxUI(true, false);
+    }
+    return;
+  }
+
+  // Fast Scan
+  if (msg.startsWith('SCAN:')) { handleScan(msg); return; }
+
+  // Ledge detection
+  if (msg === 'LEDGE:STOP') {
+    addLog('🚨 LEDGE DETECTED — car stopped!');
+    playAlert();
+    return;
+  }
+
+  // Auto-stop feedback
+  if (msg.startsWith('AUTOSTOP:')) {
+    const on = msg.endsWith('ON');
+    setAutoStopUI(on);
+    addLog(on ? '🛑 Auto-stop ON' : '🛑 Auto-stop OFF');
+    return;
+  }
+
+  // Horn ACK (sound already plays client-side)
+  if (msg === 'HORN') return;
+
+  // Mode status messages
+  if (msg.startsWith('OA:'))     { updateModeStatus(msg); return; }
+  if (msg.startsWith('LINE:'))   { updateModeStatus(msg); return; }
+  if (msg.startsWith('FOLLOW:')) { updateModeStatus(msg); return; }
+  if (msg.startsWith('COP:')) {
+    const payload = msg.slice(4);
+    if (payload.startsWith('LOCKED')) { setCopLockUI(true);  addLog('🔒 Target locked'); return; }
+    if (payload === 'SCANNING')        { setCopLockUI(false); addLog('📡 Radar scanning'); return; }
+    if (payload === 'LOST')           { setCopLockUI(false); updateModeStatus(msg); return; }
+    if (payload === 'SWEEP')          { setCopLockUI(false); addLog('🔓 Cop sweeping'); return; }
+    updateModeStatus(msg); return;
+  }
+
+  if (msg.startsWith('MODE:')) { updateModeUI(msg); addLog(msg); return; }
+  if (msg.startsWith('SPD:')) {
+    const v = parseInt(msg.split(':')[1]);
+    if (!isNaN(v)) { slider.value = v; setSpeedReadout(v); }
+  }
+  addLog(msg);
+});
+
+function addLog(msg) {
+  const now  = new Date().toLocaleTimeString('en', { hour12: false });
+  const line = document.createElement('div');
+  line.innerHTML = `<span class="ts">[${now}]</span> ${msg}`;
+  log.appendChild(line);
+  log.scrollTop = log.scrollHeight;
+  while (log.children.length > 60) log.removeChild(log.firstChild);
+}
+
+// ── Telemetry panel ──
+// TEL:mode,spd,motorL,motorR,lineL,lineM,lineR,lineThresh,obstacle,rssi,uptime,guard
+let lastTelAt = 0;
+function onTelemetry(line) {
+  const f = line.slice(4).split(',').map(Number);
+  if (f.length < 12 || f.some(Number.isNaN)) return;
+  lastTelAt = Date.now();
+  document.getElementById('tel-empty').style.display = 'none';
+  const $t = id => document.getElementById(id);
+  $t('tel-rssi').textContent = f[9] || '–';
+  $t('tel-up').textContent   = f[10] >= 60 ? Math.floor(f[10] / 60) + 'm ' + (f[10] % 60) + 's' : f[10] + 's';
+  $t('tel-obst').textContent = f[8];
+  const motor = (fill, label, v) => {
+    const pct = Math.min(Math.abs(v), 255) / 255 * 50;
+    fill.style.left  = (v >= 0 ? 50 : 50 - pct) + '%';
+    fill.style.width = pct + '%';
+    label.textContent = v;
+  };
+  motor($t('tel-mL'), $t('tel-mLv'), f[2]);
+  motor($t('tel-mR'), $t('tel-mRv'), f[3]);
+  const thresh = f[7];
+  const sensor = (fill, label, v) => {
+    fill.style.width = Math.min(v, 1023) / 1023 * 100 + '%';
+    fill.classList.toggle('on-line', v < thresh);
+    label.textContent = v;
+  };
+  sensor($t('tel-lL'), $t('tel-lLv'), f[4]);
+  sensor($t('tel-lM'), $t('tel-lMv'), f[5]);
+  sensor($t('tel-lR'), $t('tel-lRv'), f[6]);
+  document.querySelectorAll('#tel-card [data-thresh]').forEach(el => { el.style.left = (thresh / 1023 * 100) + '%'; });
+}
+setInterval(() => {
+  const el = document.getElementById('tel-age');
+  if (!lastTelAt) return;
+  const age = Date.now() - lastTelAt;
+  el.textContent = age < 1500 ? 'live' : Math.round(age / 1000) + 's ago';
+  el.className = 'tag ' + (age < 1500 ? 't-ok' : 't-warn');
+}, 500);
+
+// ── Mode buttons ──
+document.querySelectorAll('.mode-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    send(btn.dataset.cmd);
+    setMode(btn.id);
+    rStat.textContent = 'SCANNING';
+    rStat.dataset.state = 'scan';
+    if (btn.id === 'mode-7') startCopSiren(); else stopCopSiren();
+  });
+});
+socket.on('server_status', d => {
+  const isConn = d.connected;
+  dot.classList.toggle('on', isConn);
+  // Newer servers already prefix the link type ("WiFi — ip:port"); avoid "WiFi: WiFi — …"
+  stxt.textContent = isConn ? (/^(WiFi|USB)/.test(d.info || '') ? d.info : `WiFi: ${d.info}`) : (d.info || 'Connecting…');
+  if (isConn) addLog('★ Connected via WiFi');
+});
+
+// ── Camera auto-discovery status ──
+const hudCam = document.getElementById('hud-cam');
+socket.on('camera_status', d => {
+  const errDiv = document.getElementById('cam-err');
+  const img    = document.getElementById('cam-img');
+  hudCam.classList.toggle('on', !!d.online);
+  if (d.online) {
+    if (camIpInput) camIpInput.value = d.ip;
+    camErrUrl.textContent = `ESP32 @ ${d.ip}`;
+    errDiv.style.display = 'none';
+    img.style.display    = 'block';
+    // Only start stream if not already active — avoids opening a 2nd connection to the ESP32
+    if (!_camActive) camLoad('/camera/stream');
+    addLog(`📷 Camera online — ESP32 at ${d.ip}`);
+  } else {
+    img.style.display    = 'none';
+    _camActive = false;
+    errDiv.style.display = 'flex';
+    camErrMsg.textContent = 'Searching for ESP32 camera…';
+    camErrUrl.textContent = 'Power on the ESP32 board';
+    addLog('📷 Camera offline — server scanning LAN…');
+  }
+});
+
+// ── Proximity guard ──
+let proxArmed   = false;
+const proxBtn   = document.getElementById('prox-btn');
+
+function toggleProx() {
+  send('G');
+}
+function setProxUI(armed, danger) {
+  proxArmed = armed;
+  proxBtn.className = 'prox-btn' + (danger ? ' danger' : armed ? ' armed' : '');
+  proxBtn.setAttribute('aria-pressed', armed);
+  setLabel(proxBtn, danger
+    ? 'DANGER AHEAD! (GUARD ON)'
+    : armed
+      ? 'GUARD ON · warns at 30 cm'
+      : 'GUARD OFF · warns at 30 cm');
+}
+
+// ── Mode status box ──
+const modeStatusEl = document.getElementById('mode-status');
+
+function updateModeStatus(msg) {
+  if (msg.startsWith('OA:')) {
+    const parts = msg.slice(3).split(',');
+    const action = parts[0];
+    const val    = parts[1] || '';
+    const labels = { FWD:'FORWARD', OBSTACLE:'HIT!', SCANNING:'SCANNING', TURN:'TURNING' };
+    const label  = labels[action] || action;
+    const cls    = (action === 'OBSTACLE' || action === 'TURN') ? 'warn' : 'info';
+    modeStatusEl.innerHTML =
+      `<span class="badge ${cls}">${label}</span>` +
+      (val ? `<span class="t-muted">${val} cm ahead</span>` : '');
+  } else if (msg.startsWith('LINE:')) {
+    const s = msg.slice(5);
+    const l = s[0]==='1', c = s[1]==='1', r = s[2]==='1';
+    const dot3 = (v, lbl) => `<span class="badge ${v?'':'info'}" style="${v?'':'opacity:.35'}">${lbl}</span>`;
+    modeStatusEl.innerHTML = dot3(l,'LEFT') + dot3(c,'CENTER') + dot3(r,'RIGHT') +
+      (!l && !c && !r ? '<span class="t-danger">LOST LINE</span>' : '');
+  } else if (msg.startsWith('FOLLOW:') || msg.startsWith('COP:')) {
+    const raw   = msg.startsWith('COP:') ? msg.slice(4) : msg.slice(7);
+    const parts = raw.split(',');
+    const state = parts[0], dist = parseInt(parts[1]) || 0;
+    const prefix = msg.startsWith('COP:') ? 'COP · ' : '';
+    const cls   = state === 'LOST' || state === 'CLOSE' ? 'warn' : 'info';
+    modeStatusEl.innerHTML =
+      `<span class="badge ${cls}">${prefix}${state}</span>` +
+      (dist > 0 ? `<span class="t-muted">${dist} cm</span>` : '');
+  }
+}
+
+// ── Fast Scan alert ──
+const scanBanner = document.getElementById('scan-alert');
+const scanDetail = document.getElementById('scan-detail');
+let   scanClearTimer = null;
+
+function handleScan(msg) {
+  if (msg.startsWith('SCAN:ALERT')) {
+    const parts = msg.split(',');  // SCAN:ALERT,angle,dist
+    const angle = parts[1] || '?';
+    const dist  = parts[2] || '?';
+    scanDetail.textContent = `${dist} cm at ${angle}°`;
+    scanBanner.classList.add('visible');
+    clearTimeout(scanClearTimer);
+    scanClearTimer = setTimeout(() => scanBanner.classList.remove('visible'), 4000);
+    addLog(`⚠️ ${msg}`);
+    playAlert();
+  } else {
+    clearTimeout(scanClearTimer);
+    scanBanner.classList.remove('visible');
+  }
+}
+
+// ── Mode HUD chip ──
+const MODE_NAMES = {
+  'mode-0': ['STANDBY', 'idle'], 'mode-1': ['MANUAL', 'manual'], 'mode-2': ['OBSTACLE', 'auto'],
+  'mode-3': ['LINE', 'auto'], 'mode-4': ['RADAR', 'auto'], 'mode-5': ['FOLLOW', 'auto'],
+  'mode-6': ['FAST SCAN', 'auto'], 'mode-7': ['COP', 'cop'], 'mode-camfollow': ['AI FOLLOW', 'ai']
+};
+function updateModeHud(id) {
+  const m = MODE_NAMES[id]; if (!m) return;
+  document.getElementById('hud-mode-val').textContent = m[0];
+  document.getElementById('hud-mode').dataset.kind = m[1];
+}
+
+let currentModeId = 'mode-1';
+function setMode(id) {
+  document.querySelectorAll('.mode-btn').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-pressed', 'false'); });
+  const el = document.getElementById(id);
+  if (el) { el.classList.add('active'); el.setAttribute('aria-pressed', 'true'); }
+  currentModeId = id;
+  updateModeHud(id);
+  updateSteerVisibility(id);
+  // Show cop controls only in cop mode
+  document.getElementById('cop-controls').style.display = (id === 'mode-7') ? 'block' : 'none';
+  if (id !== 'mode-7') setCopLockUI(false);
+}
+function updateModeUI(msg) {
+  const map = {
+    'MODE:STANDBY':'mode-0',
+    'MODE:MANUAL':'mode-1','MODE:OBSTACLE':'mode-2','MODE:LINE':'mode-3',
+    'MODE:RADAR':'mode-4','MODE:FOLLOW':'mode-5','MODE:FASTSCAN':'mode-6','MODE:COP':'mode-7'
+  };
+  if (map[msg]) {
+    setMode(map[msg]);
+    if (msg === 'MODE:COP') startCopSiren(); else stopCopSiren();
+  }
+}
+
+// ── D-Pad ──
+document.querySelectorAll('.dpad-btn[data-stop]').forEach(btn => {
+  const press   = () => { btn.classList.add('press');    send(btn.dataset.cmd); };
+  const release = () => { btn.classList.remove('press'); send(btn.dataset.stop); };
+  btn.addEventListener('mousedown',   press);
+  btn.addEventListener('mouseup',     release);
+  btn.addEventListener('mouseleave',  release);
+  btn.addEventListener('touchstart',  e => { e.preventDefault(); press(); });
+  btn.addEventListener('touchend',    e => { e.preventDefault(); release(); });
+  btn.addEventListener('touchcancel', e => { e.preventDefault(); release(); });
+});
+const stopBtn = document.getElementById('btn-S');
+stopBtn.addEventListener('mousedown',  () => { stopBtn.classList.add('press'); send('S'); });
+stopBtn.addEventListener('mouseup',    () =>  stopBtn.classList.remove('press'));
+stopBtn.addEventListener('touchstart', e => { e.preventDefault(); stopBtn.classList.add('press'); send('S'); });
+stopBtn.addEventListener('touchend',   e => { e.preventDefault(); stopBtn.classList.remove('press'); });
+
+// ── Speed slider ──
+let sliderTimer = null;
+slider.addEventListener('input', () => {
+  setSpeedReadout(slider.value);
+  clearTimeout(sliderTimer);
+  sliderTimer = setTimeout(() => {
+    const target  = parseInt(slider.value);
+    const current = parseInt(slider.dataset.current || 180);
+    const steps   = Math.round(Math.abs(target - current) / 20);
+    const cmd     = target > current ? '+' : '-';
+    for (let i = 0; i < steps; i++) send(cmd);
+    slider.dataset.current = slider.value;
+  }, 150);
+});
+
+// ── Radar direction slider (manual mode only) ──
+const radarSlider   = document.getElementById('radar-slider');
+const radarAngleVal = document.getElementById('radar-angle-val');
+const radarSteerRow = document.getElementById('radar-steer-row');
+
+radarSlider.addEventListener('input', () => {
+  const angle = parseInt(radarSlider.value);
+  radarAngleVal.textContent = angle;
+  paintRange(radarSlider);
+  const pad = String(angle).padStart(3, '0');
+  send('W' + pad);
+});
+
+// Sync slider when radar data arrives in manual mode (reflects real servo position)
+function syncRadarSlider(angle) {
+  radarSlider.value = angle;
+  radarAngleVal.textContent = angle;
+  paintRange(radarSlider);
+}
+
+// Reset radar to centre (90°)
+function resetRadar() {
+  radarSlider.value = 90;
+  radarAngleVal.textContent = 90;
+  paintRange(radarSlider);
+  send('W090');
+  // Brief flash on the button to confirm
+  const btn = document.getElementById('radar-reset-btn');
+  btn.classList.add('flash');
+  setTimeout(() => btn.classList.remove('flash'), 300);
+}
+
+// Show/hide slider based on mode
+function updateSteerVisibility(modeId) {
+  radarSteerRow.style.opacity = modeId === 'mode-1' ? '1' : '0.4';
+  radarSteerRow.style.pointerEvents = modeId === 'mode-1' ? 'auto' : 'none';
+}
+
+// ── Keyboard (Arrow keys + WASD + Space; Esc = emergency stop) ──
+const keyMap = {
+  ArrowUp:'F', w:'F', W:'F',
+  ArrowDown:'B', s:'B', S:'B',
+  ArrowLeft:'L', a:'L', A:'L',
+  ArrowRight:'R', d:'R', D:'R',
+  ' ':'S'
+};
+const kbdIds = { F:'kbd-F', B:'kbd-B', L:'kbd-L', R:'kbd-R', S:'kbd-S' };
+const held   = new Set();
+
+function isEditable(t) {
+  return !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''));
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { emergencyStop(); return; }   // stop works from anywhere, even a focused field
+  if (isEditable(e.target)) return;                       // arrows in a slider/select must not drive the car
+  const cmd = keyMap[e.key];
+  if (!cmd || held.has(e.key)) return;
+  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+  held.add(e.key); send(cmd);
+  document.getElementById('btn-' + cmd)?.classList.add('press');
+  document.getElementById(kbdIds[cmd])?.classList.add('active-key');
+});
+document.addEventListener('keyup', e => {
+  const cmd = keyMap[e.key];
+  if (!cmd || !held.has(e.key)) return;
+  held.delete(e.key);
+  if (cmd !== 'S') send('S');
+  document.getElementById('btn-' + cmd)?.classList.remove('press');
+  document.getElementById(kbdIds[cmd])?.classList.remove('active-key');
+});
+
+// ── Dead-man protection ──
+// Clear every held key / D-pad press. With sendStop, also stop the motors.
+function releaseAllDrive(sendStop) {
+  held.clear();
+  document.querySelectorAll('.dpad-btn.press').forEach(b => b.classList.remove('press'));
+  document.querySelectorAll('.kbd.active-key').forEach(k => k.classList.remove('active-key'));
+  if (sendStop) send('S');
+}
+// Leaving the page (blur, hidden tab, navigation) stops the car: keyup/mouseup may never arrive.
+function deadManStop() {
+  if (camFollowActive) toggleCamFollow();   // also sends 'S'
+  _gpSuspended = true;                      // ignore gamepad driving until the page has focus again
+  _gpLastCmd = 'S';
+  releaseAllDrive(true);
+}
+window.addEventListener('blur', deadManStop);
+window.addEventListener('pagehide', deadManStop);
+document.addEventListener('visibilitychange', () => { if (document.hidden) deadManStop(); });
+window.addEventListener('focus', () => { _gpSuspended = false; });
+
+// ═══════════════════════════════════════════════════════
+//  CAMERA — auto-retry + IP override
+// ═══════════════════════════════════════════════════════
+const _defaultCamURL = "/camera/stream"; // proxied through Flask (auto-discovers ESP32)
+let   _camURL        = _defaultCamURL; // always use proxy — IP managed server-side
+let   _camRetryTimer = null;
+let   _camActive     = false;  // true once stream loads successfully; prevents duplicate connections
+const _CAM_RETRY_MS  = 5000;
+
+const camErrMsg   = document.getElementById('cam-err-msg');
+const camErrUrl   = document.getElementById('cam-err-url');
+const camRetryInfo= document.getElementById('cam-retry-info');
+const camIpInput  = document.getElementById('cam-ip-input');
+
+function camLoad(url) {
+  const img = document.getElementById('cam-img');
+  if (!img) return;
+  // Skip reload if stream is already live and no new URL is being forced
+  if (_camActive && !url) return;
+  clearTimeout(_camRetryTimer);
+  _camURL = url || _camURL;
+  if (!_camURL) { camErrMsg.textContent = 'No camera URL — enter IP below'; return; }
+  camErrUrl.textContent = _camURL;
+  _camActive = false; // reset — will be set true on successful load
+  // Append timestamp to bust browser cache and force a fresh connection attempt
+  img.src = _camURL + (_camURL.includes('?') ? '&' : '?') + '_t=' + Date.now();
+}
+
+function camOnLoad() {
+  const img = document.getElementById('cam-img');
+  img.style.display = 'block';
+  document.getElementById('cam-err').style.display = 'none';
+  clearTimeout(_camRetryTimer);
+  _camActive = true;
+  hudCam.classList.add('on');
+  try { localStorage.setItem('camURL', _camURL); } catch (e) {}
+}
+
+function camOnError() {
+  const img = document.getElementById('cam-img');
+  img.style.display = 'none';
+  _camActive = false;
+  hudCam.classList.remove('on');
+  const errDiv = document.getElementById('cam-err');
+  errDiv.style.display = 'flex';
+  camErrMsg.textContent = 'Camera offline';
+  camErrUrl.textContent = _camURL || '';
+  let secs = Math.round(_CAM_RETRY_MS / 1000);
+  camRetryInfo.textContent = `Retrying in ${secs}s…`;
+  clearTimeout(_camRetryTimer);
+  _camRetryTimer = setTimeout(() => { camLoad(); }, _CAM_RETRY_MS);
+}
+
+function camSetIP() {
+  const input = camIpInput.value.trim();
+  if (!input) return;
+  // Allow bare IP (add default stream path) or full URL
+  let url = input;
+  if (!url.startsWith('http')) url = 'http://' + url;
+  if (!url.includes('/stream') && !url.includes('/video') && !url.includes('/mjpeg')) {
+    url += '/stream';
+  }
+  try { localStorage.setItem('camURL', url); } catch (e) {}
+  camLoad(url);
+}
+
+// Auto-start camera on page load — always use Flask proxy
+window.addEventListener('load', () => {
+  try { localStorage.removeItem('camURL'); } catch (e) {} // clear any stale direct-ESP32 URL
+  camIpInput.value = '';
+  camErrMsg.textContent = 'Connecting to camera via server…';
+  camLoad('/camera/stream');
+});
+
+// Initial slider fill
+paintRange(slider);
+paintRange(radarSlider);
+
+// ═══════════════════════════════════════════════════════
+//  AI OBJECT DETECTION (COCO-SSD via TensorFlow.js)
+// ═══════════════════════════════════════════════════════
+let aiModel       = null;
+let aiRunning     = false;
+let aiEnabled     = false;
+let aiFrameId     = null;
+
+const aiCanvas      = document.getElementById('ai-canvas');
+const aiCtx         = aiCanvas ? aiCanvas.getContext('2d') : null;
+const aiDetections  = document.getElementById('ai-detections');
+const aiStatusEl    = document.getElementById('ai-status');
+const aiToggleBtn   = document.getElementById('ai-toggle-btn');
+const camImg        = document.getElementById('cam-img');
+
+// Colour per class — cycles through a palette
+const AI_PALETTE = [
+  '#22d3ee','#34d399','#fb4d6d','#fbbf24','#a78bfa',
+  '#f97316','#5eead4','#f472b6','#60a5fa','#fb7185'
+];
+const classColor = {};
+function colorFor(label) {
+  if (!classColor[label]) {
+    const keys = Object.keys(classColor).length;
+    classColor[label] = AI_PALETTE[keys % AI_PALETTE.length];
+  }
+  return classColor[label];
+}
+function setAIStatus(text, cls) {
+  aiStatusEl.textContent = text;
+  aiStatusEl.className = cls || '';
+}
+
+async function loadAIModel() {
+  if (aiModel) return true;
+  setAIStatus('LOADING…', 't-warn');
+  aiDetections.style.display = 'block';
+  aiDetections.innerHTML = '<span class="t-warn">Loading AI model (first time ~5 sec)…</span>';
+  try {
+    aiModel = await cocoSsd.load({ base: 'mobilenet_v2' });
+    aiDetections.innerHTML = '<span class="t-ok">Model ready — detecting objects</span>';
+    return true;
+  } catch(e) {
+    aiDetections.innerHTML = `<span class="t-danger">Model load failed: ${e.message}</span>`;
+    setAIStatus('ERROR', 't-danger');
+    return false;
+  }
+}
+
+async function toggleAI() {
+  if (!camImg) return;
+  if (!aiEnabled) {
+    aiEnabled = true;
+    setLabel(aiToggleBtn, 'Disable AI');
+    aiToggleBtn.classList.add('on');
+    aiToggleBtn.setAttribute('aria-pressed', 'true');
+    aiCanvas.style.display = 'block';
+    aiDetections.style.display = 'block';
+    const ok = await loadAIModel();
+    if (ok) runAILoop();
+  } else {
+    aiEnabled = false;
+    aiRunning = false;
+    if (aiFrameId) cancelAnimationFrame(aiFrameId);
+    setLabel(aiToggleBtn, 'Enable AI');
+    aiToggleBtn.classList.remove('on');
+    aiToggleBtn.setAttribute('aria-pressed', 'false');
+    aiCanvas.style.display = 'none';
+    aiDetections.style.display = 'none';
+    setAIStatus('AI OFF', '');
+    if (aiCtx) aiCtx.clearRect(0, 0, aiCanvas.width, aiCanvas.height);
+  }
+}
+
+async function runAILoop() {
+  if (!aiEnabled || !aiModel) return;
+
+  const rect = camImg ? camImg.getBoundingClientRect() : null;
+  const dispW = rect?.width  || 480;
+  const dispH = rect?.height || 320;
+
+  // Load snapshot as a real HTMLImageElement — the most compatible
+  // input for COCO-SSD detect().
+  let snapImg, bmpW = 640, bmpH = 480;
+  try {
+    const resp = await fetch('/camera/snapshot?_t=' + Date.now());
+    if (!resp.ok) throw new Error('snapshot ' + resp.status);
+    const blob = await resp.blob();
+    const url  = URL.createObjectURL(blob);
+    snapImg = await new Promise((res, rej) => {
+      const im = new Image();
+      im.onload = () => res(im);
+      im.onerror = rej;
+      im.src = url;
+    });
+    bmpW = snapImg.naturalWidth  || 640;
+    bmpH = snapImg.naturalHeight || 480;
+  } catch(e) {
+    console.warn('[AI] snapshot load:', e.message || e);
+    if (aiEnabled) aiFrameId = setTimeout(() => requestAnimationFrame(runAILoop), 500);
+    return;
+  }
+
+  aiCanvas.width  = dispW;
+  aiCanvas.height = dispH;
+
+  let predictions = [];
+  try {
+    predictions = await aiModel.detect(snapImg, 20, 0.3);
+    console.log('[AI] detected', predictions.length, 'objects', predictions.map(p=>p.class));
+  } catch(e) { console.error('[AI] detect error:', e); }
+  URL.revokeObjectURL(snapImg.src);
+
+  const scaleX = dispW / bmpW;
+  const scaleY = dispH / bmpH;
+
+  if (aiCtx && predictions) {
+    aiCtx.clearRect(0, 0, aiCanvas.width, aiCanvas.height);
+
+    predictions.forEach(p => {
+      const [x, y, w, h] = p.bbox;
+      const col   = colorFor(p.class);
+      const label = `${p.class} ${Math.round(p.score * 100)}%`;
+
+      // Box
+      aiCtx.strokeStyle = col;
+      aiCtx.lineWidth   = 2.5;
+      aiCtx.strokeRect(x * scaleX, y * scaleY, w * scaleX, h * scaleY);
+
+      // Label background
+      aiCtx.font = '700 12px "JetBrains Mono", Menlo, monospace';
+      const tw = aiCtx.measureText(label).width;
+      aiCtx.fillStyle = col;
+      aiCtx.fillRect(x * scaleX - 1, y * scaleY - 20, tw + 10, 20);
+
+      // Label text
+      aiCtx.fillStyle = '#000';
+      aiCtx.fillText(label, x * scaleX + 4, y * scaleY - 5);
+    });
+
+    // Update status
+    if (predictions.length > 0) {
+      setAIStatus(`AI: ${predictions.length} found`, 't-ok');
+      const list = predictions.map(p =>
+        `<span style="color:${colorFor(p.class)}">${p.class}</span> <span class="t-muted">${Math.round(p.score*100)}%</span>`
+      ).join('&nbsp;&nbsp;·&nbsp;&nbsp;');
+      aiDetections.innerHTML = list;
+    } else {
+      setAIStatus('AI: scanning', 't-accent');
+      aiDetections.innerHTML = '<span class="t-muted">No objects detected</span>';
+    }
+
+    // Servo tracking — pan to keep the largest detected object centred
+    updateServoTracking(predictions, bmpW);
+  }
+
+  // Run at ~4 fps to not overload the browser
+  if (aiEnabled) aiFrameId = setTimeout(() => requestAnimationFrame(runAILoop), 250);
+}
+
+// ═══════════════════════════════════════════════════════
+//  CAMERA AI FOLLOW
+//  Uses COCO-SSD to detect the largest object in the
+//  camera frame and steers the car toward it.
+//
+//  Frame is divided into 3 zones:
+//    Left (0–38%)  → turn left
+//    Center        → go forward
+//    Right (62–100%) → turn right
+//  Object filling >85% of the frame height → stop (too close)
+// ═══════════════════════════════════════════════════════
+let camFollowActive = false;
+let camFollowGen    = 0;     // bumped on every start/stop; an in-flight cycle from an old run must not drive
+let camFollowTimer  = null;
+let cfLastCmd       = 'S';
+let cfLastSendTime  = 0;
+
+const camFollowBtn      = document.getElementById('mode-camfollow');
+const camFollowStatus   = document.getElementById('camfollow-status');
+const camFollowInfo     = document.getElementById('camfollow-info');
+const camFollowControls = document.getElementById('camfollow-controls');
+const camFollowTarget   = document.getElementById('camfollow-target');
+
+async function toggleCamFollow() {
+  if (camFollowActive) {
+    // Stop
+    camFollowActive = false;
+    camFollowGen++;
+    if (camFollowTimer) clearTimeout(camFollowTimer);
+    send('S');
+    camFollowBtn.classList.remove('active');
+    camFollowStatus.style.display   = 'none';
+    camFollowControls.style.display = 'none';
+    cfLastCmd = 'S';
+    addLog('🎥 AI Follow stopped');
+  } else {
+    // Start
+    camFollowActive = true;
+    const gen = ++camFollowGen;
+    camFollowBtn.classList.add('active');
+    camFollowControls.style.display = 'block';
+    camFollowStatus.style.display   = 'block';
+    camFollowInfo.textContent       = 'loading model…';
+
+    // Switch Arduino to Manual so it accepts F/B/L/R/S
+    send('1');
+    setMode('mode-1');
+
+    // Make sure AI model is loaded
+    const ok = await loadAIModel();
+    if (gen !== camFollowGen || !camFollowActive) return;   // stopped while the model loaded
+    if (!ok) {
+      camFollowActive = false;
+      camFollowStatus.style.display = 'none';
+      camFollowBtn.classList.remove('active');
+      addLog('🎥 AI Follow: model failed to load');
+      return;
+    }
+
+    // Enable AI overlay
+    if (!aiEnabled) await toggleAI();
+    if (gen !== camFollowGen || !camFollowActive) return;
+
+    addLog('🎥 AI Follow started — point camera at object');
+    camFollowInfo.textContent = 'searching…';
+    runCamFollow();
+  }
+}
+
+async function runCamFollow() {
+  if (!camFollowActive) return;
+  const gen = camFollowGen;
+  const live = () => camFollowActive && gen === camFollowGen;
+  if (!aiModel || !camImg) {
+    camFollowTimer = setTimeout(runCamFollow, 300);
+    return;
+  }
+
+  // Load snapshot as HTMLImageElement for COCO-SSD
+  let followImg, fW = 640, fH = 480;
+  try {
+    const resp = await fetch('/camera/snapshot?_t=' + Date.now());
+    if (!live()) return;
+    if (!resp.ok) throw new Error();
+    const blob = await resp.blob();
+    if (!live()) return;
+    const url = URL.createObjectURL(blob);
+    followImg = await new Promise((res, rej) => {
+      const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = url;
+    });
+    if (!live()) { URL.revokeObjectURL(url); return; }
+    fW = followImg.naturalWidth || 640;
+    fH = followImg.naturalHeight || 480;
+  } catch(e) {
+    if (!live()) return;
+    // No fresh frame: don't let the last drive command keep running blind.
+    send('S');
+    camFollowInfo.textContent = 'no camera frame — stopped';
+    camFollowTimer = setTimeout(runCamFollow, 300);
+    return;
+  }
+
+  let predictions = [];
+  try {
+    predictions = await aiModel.detect(followImg, 20, 0.3);
+  } catch(e) { console.error('[AI Follow]', e); }
+  URL.revokeObjectURL(followImg.src);
+  if (!live()) return;
+
+  // Filter to selected target class ('any' = largest object regardless of class)
+  const target    = camFollowTarget ? camFollowTarget.value : 'person';
+  const filtered  = target === 'any' ? predictions : predictions.filter(p => p.class === target);
+
+  // Pick the largest matching object (closest / most prominent)
+  let best = null, bestArea = 0;
+  for (const p of filtered) {
+    const [x, y, w, h] = p.bbox;
+    const area = w * h;
+    if (area > bestArea) { bestArea = area; best = p; }
+  }
+
+  const targetLabel = target === 'any' ? 'object' : target;
+  let cmd  = 'S';
+  let info = `no ${targetLabel} — stopped`;
+
+  if (best) {
+    const [bx, by, bw, bh] = best.bbox;
+    // Boxes are in the snapshot's pixel space, so normalise by its natural size.
+    // Center of the bounding box, 0–1
+    const cx    = (bx + bw / 2) / fW;
+    // How much of the frame height the object fills
+    const fillH = bh / fH;
+
+    if (fillH > 0.85) {
+      cmd  = 'S';
+      info = `${best.class} TOO CLOSE — stopped`;
+    } else if (cx < 0.38) {
+      cmd  = 'L';
+      info = `${best.class} LEFT  (${Math.round(cx*100)}%) → L`;
+    } else if (cx > 0.62) {
+      cmd  = 'R';
+      info = `${best.class} RIGHT (${Math.round(cx*100)}%) → R`;
+    } else {
+      cmd  = 'F';
+      info = `${best.class} CENTER (${Math.round(cx*100)}%) → F`;
+    }
+  }
+
+  // Send every cycle — keeps Arduino executing the current command
+  if (!live()) return;
+  send(cmd);
+  camFollowInfo.textContent = info;
+
+  // Also pan the servo to track the object horizontally
+  if (best) updateServoTracking(predictions, fW);
+
+  camFollowTimer = setTimeout(runCamFollow, 250);
+}
+
+// ═══════════════════════════════════════════════════════
+//  SERVO OBJECT TRACKING
+//  Pan the servo to keep the largest detected object
+//  horizontally centred in the camera frame.
+// ═══════════════════════════════════════════════════════
+let servoTrackEnabled  = false;
+let _servoAngle        = 90;   // current tracked servo angle
+
+function toggleServoTrack() {
+  servoTrackEnabled = !servoTrackEnabled;
+  const btn = document.getElementById('servo-track-btn');
+  btn.classList.toggle('active', servoTrackEnabled);
+  btn.setAttribute('aria-pressed', servoTrackEnabled);
+  setLabel(btn, servoTrackEnabled ? 'Tracking ON' : 'Track');
+  addLog(servoTrackEnabled ? '🎯 Servo tracking ON' : '🎯 Servo tracking OFF');
+  if (!servoTrackEnabled) {
+    send('W090');            // reset servo to centre when disabled
+    _servoAngle = 90;
+    syncRadarSlider(90);
+  }
+}
+
+/**
+ * Called after every AI detection pass.
+ * Picks the largest prediction and smoothly pans the servo toward it.
+ * @param {Array}  predictions  COCO-SSD predictions array
+ * @param {number} frameWidth   natural pixel width of the captured frame
+ */
+function updateServoTracking(predictions, frameWidth) {
+  if (!servoTrackEnabled || !predictions || !predictions.length) return;
+
+  // Largest detection = closest / most important object
+  let best = null, bestArea = 0;
+  for (const p of predictions) {
+    const [, , w, h] = p.bbox;
+    const area = w * h;
+    if (area > bestArea) { bestArea = area; best = p; }
+  }
+  if (!best) return;
+
+  const [bx, , bw] = best.bbox;
+  const cx = (bx + bw / 2) / frameWidth;   // 0 (left) … 1 (right)
+
+  // Dead-zone: ±15 % from centre — avoids jitter
+  if (cx > 0.35 && cx < 0.65) return;
+
+  // Map camera centre (0-1) → servo angle (0°-180°)
+  const target = Math.round(cx * 180);
+
+  // Smooth: blend 30 % toward target per cycle
+  _servoAngle = Math.round(_servoAngle * 0.70 + target * 0.30);
+  _servoAngle = Math.max(0, Math.min(180, _servoAngle));
+
+  const pad = String(_servoAngle).padStart(3, '0');
+  send('W' + pad);
+  syncRadarSlider(_servoAngle);
+}
+
+
+// ═══════════════════════════════════════════════════════
+//  VOICE COMMANDS  (Web Speech API)
+// ═══════════════════════════════════════════════════════
+let voiceEnabled    = false;
+let _recognition    = null;
+const voiceBtn      = document.getElementById('voice-btn');
+const voiceStatusEl = document.getElementById('voice-status');
+const voiceTransEl  = document.getElementById('voice-transcript');
+
+function toggleVoice() {
+  if (voiceEnabled) {
+    _stopVoice();
+  } else {
+    _startVoice();
+  }
+}
+
+function _startVoice() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    addLog('⚠️ Voice commands require Chrome or Safari');
+    voiceTransEl.innerHTML = '<span class="t-danger">Not supported in this browser — use Chrome or Safari</span>';
+    return;
+  }
+  _recognition = new SR();
+  _recognition.continuous      = true;
+  _recognition.interimResults  = true;
+  _recognition.lang            = 'en-US';
+  _recognition.maxAlternatives = 1;
+
+  _recognition.onstart = () => {
+    voiceEnabled = true;
+    voiceBtn.classList.add('listening');
+    setLabel(voiceBtn, 'Listening… (tap to stop)');
+    voiceStatusEl.textContent = 'ON';
+    voiceStatusEl.className = 't-danger';
+    voiceTransEl.innerHTML = '<span class="t-danger">Listening…</span>';
+    addLog('🎤 Voice commands ON');
+  };
+
+  _recognition.onresult = (event) => {
+    const result     = event.results[event.results.length - 1];
+    const transcript = result[0].transcript.toLowerCase().trim();
+    const isFinal    = result.isFinal;
+
+    // Show live transcript
+    voiceTransEl.innerHTML =
+      `<span class="${isFinal ? 't-ok' : 't-warn'}">"${transcript}"</span>`;
+
+    if (isFinal) _processVoice(transcript);
+  };
+
+  _recognition.onerror = (e) => {
+    if (e.error === 'no-speech') return;   // expected silence — just restart
+    addLog(`🎤 Voice error: ${e.error}`);
+    _stopVoice();
+  };
+
+  _recognition.onend = () => {
+    // Auto-restart while still enabled
+    if (voiceEnabled) {
+      try { _recognition.start(); } catch(e) {}
+    }
+  };
+
+  _recognition.start();
+}
+
+function _stopVoice() {
+  voiceEnabled = false;
+  if (_recognition) { try { _recognition.stop(); } catch(e) {} }
+  voiceBtn.classList.remove('listening');
+  setLabel(voiceBtn, 'Enable Voice Commands');
+  voiceStatusEl.textContent = 'OFF';
+  voiceStatusEl.className = '';
+  voiceTransEl.innerHTML    = '<span class="t-muted">Voice commands disabled</span>';
+  addLog('🎤 Voice commands OFF');
+}
+
+/** Flash a chip when a keyword is matched */
+function _flashChip(kw) {
+  const chip = document.querySelector(`.voice-chip[data-kw="${kw}"]`);
+  if (!chip) return;
+  chip.classList.add('heard');
+  setTimeout(() => chip.classList.remove('heard'), 900);
+}
+
+/** Show what action was triggered */
+function _voiceFeedback(msg, kw) {
+  voiceTransEl.innerHTML = `<span class="t-ok">✓ ${msg}</span>`;
+  if (kw) _flashChip(kw);
+}
+
+function _processVoice(text) {
+  const t = text;
+
+  // ── Movement ──────────────────────────────────────────
+  if (/(^|\s)(go\s+)?forward|move\s+forward/.test(t)) {
+    send('F'); _voiceFeedback('▲ Forward', 'forward'); addLog('🎤 → Forward');
+  } else if (/(^|\s)(go\s+)?(back(ward)?|reverse)/.test(t)) {
+    send('B'); _voiceFeedback('▼ Backward', 'backward'); addLog('🎤 → Backward');
+  } else if (/(^|\s)(turn\s+)?left/.test(t)) {
+    send('L'); _voiceFeedback('◀ Left', 'left'); addLog('🎤 → Left');
+  } else if (/(^|\s)(turn\s+)?right/.test(t)) {
+    send('R'); _voiceFeedback('▶ Right', 'right'); addLog('🎤 → Right');
+  } else if (/(^|\s)(stop|halt|freeze|brake)/.test(t)) {
+    send('S'); _voiceFeedback('⏹ Stop', 'stop'); addLog('🎤 → Stop');
+
+  // ── Speed ─────────────────────────────────────────────
+  } else if (/(faster|speed up|go faster|accelerate)/.test(t)) {
+    send('+'); send('+');
+    _voiceFeedback('⬆ Faster', 'faster'); addLog('🎤 → Faster');
+  } else if (/(slower|slow down|go slower|decelerate)/.test(t)) {
+    send('-'); send('-');
+    _voiceFeedback('⬇ Slower', 'slower'); addLog('🎤 → Slower');
+
+  // ── Sounds ────────────────────────────────────────────
+  } else if (/(horn|beep|honk)/.test(t)) {
+    hornDown(); setTimeout(hornUp, 700);
+    _voiceFeedback('📯 Horn!', 'horn'); addLog('🎤 → Horn');
+
+  // ── Modes ─────────────────────────────────────────────
+  } else if (/(manual)/.test(t)) {
+    send('1'); setMode('mode-1'); stopCopSiren();
+    _voiceFeedback('🕹️ Manual mode', 'manual'); addLog('🎤 → Manual');
+  } else if (/(obstacle|avoid)/.test(t)) {
+    send('2'); setMode('mode-2'); stopCopSiren();
+    _voiceFeedback('🛡️ Obstacle mode', 'obstacle'); addLog('🎤 → Obstacle');
+  } else if (/(line mode|line follow|follow the line)/.test(t)) {
+    send('3'); setMode('mode-3');
+    _voiceFeedback('〰️ Line mode', 'follow'); addLog('🎤 → Line');
+  } else if (/(radar)/.test(t)) {
+    send('4'); setMode('mode-4');
+    _voiceFeedback('📡 Radar mode', 'radar'); addLog('🎤 → Radar');
+  } else if (/(follow mode|ultrasonic follow|follow)/.test(t)) {
+    send('5'); setMode('mode-5');
+    _voiceFeedback('🎯 Follow mode', 'follow'); addLog('🎤 → Follow');
+  } else if (/(cop|police|siren)/.test(t)) {
+    send('7'); setMode('mode-7'); startCopSiren();
+    _voiceFeedback('🚔 Cop mode', 'cop'); addLog('🎤 → Cop mode');
+
+  // ── AI ────────────────────────────────────────────────
+  } else if (/(enable ai|ai on|start detection|start ai|turn on ai)/.test(t)) {
+    if (!aiEnabled) toggleAI();
+    _voiceFeedback('🤖 AI enabled', 'ai'); addLog('🎤 → AI ON');
+  } else if (/(disable ai|ai off|stop detection|stop ai|turn off ai)/.test(t)) {
+    if (aiEnabled) toggleAI();
+    _voiceFeedback('🤖 AI disabled', 'ai'); addLog('🎤 → AI OFF');
+  } else if (/(ai follow|camera follow|follow object|track object|start tracking)/.test(t)) {
+    toggleCamFollow();
+    _voiceFeedback('🎥 AI Follow toggled', 'track'); addLog('🎤 → AI Follow');
+  } else if (/(servo track|track on|start servo|camera track)/.test(t)) {
+    toggleServoTrack();
+    _voiceFeedback('🎯 Servo track toggled', 'track'); addLog('🎤 → Servo Track');
+
+  // ── Guard ─────────────────────────────────────────────
+  } else if (/(guard on|proximity guard|enable guard|turn on guard)/.test(t)) {
+    send('G'); _voiceFeedback('🛡️ Guard toggled', 'guard'); addLog('🎤 → Guard');
+
+  // ── Centre servo ──────────────────────────────────────
+  } else if (/(centre|center|reset servo|centre camera)/.test(t)) {
+    send('W090'); _servoAngle = 90; syncRadarSlider(90);
+    _voiceFeedback('🔄 Servo centred'); addLog('🎤 → Centre servo');
+
+  } else {
+    // Unknown command — show what was heard but don't act
+    voiceTransEl.innerHTML =
+      `<span class="t-warn">❓ "${text}" — not recognised</span>`;
+  }
+}
+
+// ══════════════════════════════════════════════════════
+//  XBOX CONTROLLER  (Gamepad API)
+// ══════════════════════════════════════════════════════
+let _gp = null;
+let _gpLoop = null;
+let _gpLastCmd = '';
+let _gpLastButtons = {};
+let _gpDeadzone = 0.25;
+let _gpSuspended = false;   // set by the dead-man handler while the page is blurred/hidden
+
+// Show controller status in log
+window.addEventListener('gamepadconnected', e => {
+  _gp = e.gamepad;
+  addLog(`🎮 Controller connected: ${e.gamepad.id}`);
+  if (!_gpLoop) _gpLoop = requestAnimationFrame(_gpTick);
+});
+window.addEventListener('gamepaddisconnected', e => {
+  _gp = null;
+  cancelAnimationFrame(_gpLoop); _gpLoop = null;
+  addLog('🎮 Controller disconnected');
+  // Make sure car stops
+  send('S');
+});
+
+function _gpTick() {
+  _gpLoop = requestAnimationFrame(_gpTick);
+
+  // Re-query gamepad — browsers require polling
+  const gps = navigator.getGamepads ? navigator.getGamepads() : [];
+  _gp = gps[_gp ? _gp.index : 0];
+  if (!_gp) return;
+
+  const b  = _gp.buttons;
+  const ax = _gp.axes;
+
+  // ── Left stick ──────────────────────────────────────
+  const lx = Math.abs(ax[0]) > _gpDeadzone ? ax[0] : 0;  // left/right
+  const ly = Math.abs(ax[1]) > _gpDeadzone ? ax[1] : 0;  // forward/back
+
+  let cmd = 'S';
+  if      (ly < -_gpDeadzone && Math.abs(ly) >= Math.abs(lx)) cmd = 'F';
+  else if (ly >  _gpDeadzone && Math.abs(ly) >= Math.abs(lx)) cmd = 'B';
+  else if (lx < -_gpDeadzone) cmd = 'L';
+  else if (lx >  _gpDeadzone) cmd = 'R';
+
+  // While the page is blurred/hidden, never drive from the gamepad
+  if (_gpSuspended) return;
+
+  // Only send if changed
+  if (cmd !== _gpLastCmd) {
+    send(cmd);
+    _gpLastCmd = cmd;
+  }
+
+  // ── Right stick → servo/camera pan ──────────────────
+  const rx = Math.abs(ax[2]) > _gpDeadzone ? ax[2] : 0;
+  if (Math.abs(rx) > _gpDeadzone) {
+    const newAngle = Math.max(0, Math.min(180, (_servoAngle || 90) + rx * 4));
+    const deg = Math.round(newAngle);
+    if (deg !== (_servoAngle || 90)) {
+      _servoAngle = deg;
+      send('W' + String(deg).padStart(3, '0'));
+      syncRadarSlider(deg);
+    }
+  }
+
+  // ── Triggers → speed ────────────────────────────────
+  const rt = b[7] ? b[7].value : 0;  // RT = speed up
+  const lt = b[6] ? b[6].value : 0;  // LT = speed down
+  if (rt > 0.5 && !_gpLastButtons[7]) { send('+'); send('+'); addLog('🎮 Faster'); }
+  if (lt > 0.5 && !_gpLastButtons[6]) { send('-'); send('-'); addLog('🎮 Slower'); }
+
+  // ── Buttons (one-shot on press) ──────────────────────
+  function pressed(i) { return b[i] && b[i].pressed && !_gpLastButtons[i]; }
+
+  if (pressed(0)) { send('S');  addLog('🎮 A → Stop'); }                          // A
+  if (pressed(1)) { hornDown(); setTimeout(hornUp,700); addLog('🎮 B → Horn'); }   // B
+  if (pressed(2)) { send('1'); setMode('mode-1'); addLog('🎮 X → Manual'); }       // X
+  if (pressed(3)) { send('2'); setMode('mode-2'); addLog('🎮 Y → Obstacle'); }     // Y
+  if (pressed(5)) { send('4'); setMode('mode-4'); addLog('🎮 RB → Radar'); }       // RB
+  if (pressed(4)) { send('5'); setMode('mode-5'); addLog('🎮 LB → Follow'); }      // LB
+  if (pressed(9)) { toggleVoice();               addLog('🎮 Start → Voice'); }     // Start
+  if (pressed(8)) { send('W090'); _servoAngle=90; syncRadarSlider(90); addLog('🎮 Select → Centre'); } // Select
+
+  // D-pad
+  if (b[12] && b[12].pressed && !_gpLastButtons[12]) { send('F'); _gpLastCmd='F'; }  // up
+  if (b[13] && b[13].pressed && !_gpLastButtons[13]) { send('B'); _gpLastCmd='B'; }  // down
+  if (b[14] && b[14].pressed && !_gpLastButtons[14]) { send('L'); _gpLastCmd='L'; }  // left
+  if (b[15] && b[15].pressed && !_gpLastButtons[15]) { send('R'); _gpLastCmd='R'; }  // right
+
+  // Save button states
+  _gpLastButtons = {};
+  b.forEach((btn, i) => { _gpLastButtons[i] = btn && btn.pressed; });
+  _gpLastButtons[6] = lt > 0.5;
+  _gpLastButtons[7] = rt > 0.5;
+}
+</script>
+</body>
+</html>

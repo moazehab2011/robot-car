@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Vision — Robot Car</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #0a0a0f;
+    color: #e2e8f0;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── Header ── */
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 24px;
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+    border-bottom: 1px solid #2d3748;
+  }
+  header .logo {
+    width: 36px; height: 36px;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+  header h1 { font-size: 1.25rem; font-weight: 700; }
+  header h1 span { color: #667eea; }
+  .back-btn {
+    margin-left: auto;
+    background: #2d3748; border: none; color: #a0aec0;
+    padding: 6px 14px; border-radius: 6px; cursor: pointer;
+    font-size: 0.85rem; text-decoration: none;
+    display: flex; align-items: center; gap: 6px;
+    transition: background 0.2s;
+  }
+  .back-btn:hover { background: #4a5568; color: #e2e8f0; }
+
+  /* ── Main layout ── */
+  main {
+    display: grid;
+    grid-template-columns: 1fr 380px;
+    gap: 20px;
+    padding: 20px;
+    flex: 1;
+    max-width: 1400px;
+    margin: 0 auto;
+    width: 100%;
+  }
+
+  /* ── Camera panel ── */
+  .camera-panel {
+    background: #111827;
+    border-radius: 12px;
+    border: 1px solid #1f2937;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .panel-header {
+    display: flex; align-items: center; gap: 8px;
+    padding: 12px 16px;
+    background: #1a2233;
+    border-bottom: 1px solid #1f2937;
+    font-size: 0.85rem; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.05em; color: #94a3b8;
+  }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #374151;
+    transition: background 0.3s;
+  }
+  .dot.live { background: #10b981; box-shadow: 0 0 6px #10b981; animation: pulse 2s infinite; }
+  .dot.analyzing { background: #667eea; box-shadow: 0 0 6px #667eea; animation: pulse 0.6s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  .camera-wrap {
+    position: relative;
+    flex: 1;
+    background: #000;
+    display: flex; align-items: center; justify-content: center;
+    min-height: 400px;
+  }
+  #cam-img {
+    width: 100%; height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+  .cam-overlay {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.7);
+    font-size: 0.9rem; color: #94a3b8;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .cam-overlay.visible { opacity: 1; }
+
+  /* Scan animation overlay */
+  .scan-line {
+    position: absolute; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, #667eea, transparent);
+    opacity: 0;
+    transition: opacity 0.2s;
+    animation: scan 2s linear infinite;
+    pointer-events: none;
+  }
+  .scan-line.active { opacity: 1; }
+  @keyframes scan {
+    0%   { top: 0%; }
+    100% { top: 100%; }
+  }
+
+  /* AI result badge on camera */
+  .ai-badge {
+    position: absolute;
+    bottom: 12px; left: 12px; right: 12px;
+    background: rgba(10,10,20,0.85);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(102,126,234,0.3);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 0.85rem; line-height: 1.5;
+    color: #e2e8f0;
+    transform: translateY(4px);
+    opacity: 0;
+    transition: opacity 0.4s, transform 0.4s;
+    pointer-events: none;
+  }
+  .ai-badge.visible { opacity: 1; transform: translateY(0); }
+  .ai-badge .badge-label {
+    font-size: 0.7rem; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.08em;
+    color: #667eea; margin-bottom: 4px;
+  }
+
+  /* ── Right panel ── */
+  .right-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  /* Control card */
+  .card {
+    background: #111827;
+    border-radius: 12px;
+    border: 1px solid #1f2937;
+    overflow: hidden;
+  }
+  .card-body { padding: 16px; }
+
+  /* Interval / Auto controls */
+  .control-row {
+    display: flex; align-items: center; gap: 10px;
+    margin-bottom: 12px;
+  }
+  .control-row label { font-size: 0.82rem; color: #94a3b8; min-width: 60px; }
+  .control-row input[type=range] {
+    flex: 1; accent-color: #667eea;
+  }
+  .control-row span { font-size: 0.82rem; color: #e2e8f0; min-width: 30px; text-align: right; }
+
+  .btn-row { display: flex; gap: 8px; }
+  .btn {
+    flex: 1; padding: 10px;
+    border: none; border-radius: 8px; cursor: pointer;
+    font-size: 0.88rem; font-weight: 600;
+    transition: all 0.2s;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: #fff;
+  }
+  .btn-primary:hover { opacity: 0.9; transform: translateY(-1px); }
+  .btn-primary:active { transform: translateY(0); }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  .btn-secondary {
+    background: #1f2937; color: #94a3b8; border: 1px solid #374151;
+  }
+  .btn-secondary:hover { background: #2d3748; color: #e2e8f0; }
+  .btn-secondary.active { background: #2d3748; color: #10b981; border-color: #10b981; }
+
+  /* History */
+  .history-wrap {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px;
+    max-height: 460px;
+  }
+  .history-item {
+    background: #1a2233;
+    border: 1px solid #1f2937;
+    border-radius: 8px;
+    padding: 12px;
+    font-size: 0.83rem;
+    line-height: 1.5;
+    animation: fadeIn 0.3s ease;
+  }
+  @keyframes fadeIn { from { opacity:0; transform:translateY(-6px); } to { opacity:1; transform:none; } }
+  .history-item .h-time { font-size: 0.72rem; color: #4b5563; margin-bottom: 5px; }
+  .history-item .h-text { color: #cbd5e1; }
+  .history-item .h-tokens {
+    margin-top: 6px;
+    font-size: 0.7rem; color: #4b5563;
+    display: flex; gap: 10px;
+  }
+  .history-item .h-tokens span.cached { color: #10b981; }
+  .no-history { color: #4b5563; font-size: 0.82rem; text-align: center; padding: 20px 0; }
+
+  /* API key banner */
+  .key-banner {
+    display: none;
+    background: #1a1a2e;
+    border: 1px solid #f59e0b44;
+    border-radius: 8px;
+    padding: 12px;
+    font-size: 0.82rem;
+    color: #fbbf24;
+    line-height: 1.5;
+  }
+  .key-banner.visible { display: block; }
+  .key-input-row {
+    display: flex; gap: 8px; margin-top: 8px;
+  }
+  .key-input-row input {
+    flex: 1;
+    background: #0a0a1a; border: 1px solid #374151; color: #e2e8f0;
+    border-radius: 6px; padding: 6px 10px; font-size: 0.82rem;
+    font-family: monospace;
+  }
+  .key-input-row button {
+    background: #f59e0b; border: none; color: #000;
+    padding: 6px 12px; border-radius: 6px; cursor: pointer; font-weight: 700;
+    font-size: 0.8rem;
+  }
+
+  /* Stats bar */
+  .stats-bar {
+    display: flex; gap: 16px; flex-wrap: wrap;
+    padding: 10px 16px;
+    background: #0d1117;
+    border-top: 1px solid #1f2937;
+    font-size: 0.72rem; color: #4b5563;
+  }
+  .stats-bar span { display: flex; align-items: center; gap: 4px; }
+  .stats-bar .val { color: #94a3b8; font-weight: 600; }
+  .stats-bar .val.green { color: #10b981; }
+
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; }
+    .camera-wrap { min-height: 280px; }
+    .history-wrap { max-height: 300px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🤖</div>
+  <h1>Robot Car <span>AI Vision</span></h1>
+  <a href="/" class="back-btn">← Back to Controls</a>
+</header>
+
+<main>
+  <!-- Camera feed -->
+  <div class="camera-panel">
+    <div class="panel-header">
+      <div class="dot" id="cam-dot"></div>
+      <span id="cam-status">Connecting to camera…</span>
+    </div>
+    <div class="camera-wrap">
+      <img id="cam-img" src="/camera/stream" alt="Camera feed"
+           onload="camOnline()" onerror="camOffline()">
+      <div class="cam-overlay" id="cam-overlay">📷 Camera offline</div>
+      <div class="scan-line" id="scan-line"></div>
+      <div class="ai-badge" id="ai-badge">
+        <div class="badge-label">🧠 Claude sees:</div>
+        <div id="ai-badge-text">—</div>
+      </div>
+    </div>
+    <div class="stats-bar" id="stats-bar">
+      <span>Analyses: <span class="val" id="s-count">0</span></span>
+      <span>Last: <span class="val" id="s-last">—</span></span>
+      <span>Avg latency: <span class="val" id="s-latency">—</span></span>
+      <span>Cache hits: <span class="val green" id="s-cache">—</span></span>
+    </div>
+  </div>
+
+  <!-- Right panel -->
+  <div class="right-panel">
+
+    <!-- API key warning -->
+    <div class="key-banner" id="key-banner">
+      ⚠️ Set your <strong>ANTHROPIC_API_KEY</strong> before starting the server:<br>
+      <code>export ANTHROPIC_API_KEY=sk-ant-...</code><br>
+      Or enter it below (session only):
+      <div class="key-input-row">
+        <input type="password" id="key-input" placeholder="sk-ant-api03-...">
+        <button onclick="saveKey()">Save</button>
+      </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="card">
+      <div class="panel-header">⚙️ Analysis Settings</div>
+      <div class="card-body">
+        <div class="control-row">
+          <label>Interval</label>
+          <input type="range" id="interval-slider" min="2" max="30" value="5"
+                 oninput="document.getElementById('interval-val').textContent=this.value+'s'">
+          <span id="interval-val">5s</span>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="analyze-once-btn" onclick="analyzeOnce()">
+            🔍 Analyze Now
+          </button>
+          <button class="btn btn-secondary" id="auto-btn" onclick="toggleAuto()">
+            ▶ Auto
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- History -->
+    <div class="card" style="flex:1; display:flex; flex-direction:column; overflow:hidden;">
+      <div class="panel-header">📋 Analysis History</div>
+      <div class="history-wrap" id="history">
+        <div class="no-history" id="no-history">Press "Analyze Now" to start</div>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────
+let autoTimer   = null;
+let analyzing   = false;
+let count       = 0;
+let totalLatency = 0;
+let cacheHits   = 0;
+
+// ── Camera status ──────────────────────────────────────────────────────
+function camOnline() {
+  document.getElementById('cam-dot').className = 'dot live';
+  document.getElementById('cam-status').textContent = 'Live camera feed';
+  document.getElementById('cam-overlay').classList.remove('visible');
+}
+function camOffline() {
+  document.getElementById('cam-dot').className = 'dot';
+  document.getElementById('cam-status').textContent = 'Camera offline — retrying…';
+  document.getElementById('cam-overlay').classList.add('visible');
+  setTimeout(() => {
+    const img = document.getElementById('cam-img');
+    img.src = '/camera/stream?' + Date.now();
+  }, 4000);
+}
+
+// ── Single analysis ────────────────────────────────────────────────────
+async function analyzeOnce() {
+  if (analyzing) return;
+  analyzing = true;
+
+  const btn = document.getElementById('analyze-once-btn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Analyzing…';
+
+  document.getElementById('cam-dot').className = 'dot analyzing';
+  document.getElementById('scan-line').classList.add('active');
+
+  const t0 = Date.now();
+  try {
+    const res = await fetch('/api/vision/analyze', { method: 'POST', headers: { 'X-Robot-Car': '1' } });
+    const data = await res.json();
+    const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
+
+    if (data.error) {
+      addHistory('❌ ' + data.error, elapsed, null);
+      if (data.error.includes('API key')) showKeyBanner();
+    } else {
+      addHistory(data.description, elapsed, data.tokens);
+      showBadge(data.description);
+      count++;
+      totalLatency += parseFloat(elapsed);
+      if (data.tokens && data.tokens.cache_read > 0) cacheHits++;
+      updateStats(elapsed, data.tokens);
+    }
+  } catch (e) {
+    addHistory('❌ Network error: ' + e.message, '?', null);
+  }
+
+  analyzing = false;
+  btn.disabled = false;
+  btn.textContent = '🔍 Analyze Now';
+
+  // Restore camera dot
+  document.getElementById('cam-dot').className = 'dot live';
+  document.getElementById('scan-line').classList.remove('active');
+}
+
+// ── Auto mode ──────────────────────────────────────────────────────────
+function toggleAuto() {
+  const btn = document.getElementById('auto-btn');
+  if (autoTimer) {
+    clearInterval(autoTimer);
+    autoTimer = null;
+    btn.textContent = '▶ Auto';
+    btn.classList.remove('active');
+  } else {
+    const interval = parseInt(document.getElementById('interval-slider').value) * 1000;
+    analyzeOnce();  // immediate first run
+    autoTimer = setInterval(analyzeOnce, interval);
+    btn.textContent = '⏹ Stop';
+    btn.classList.add('active');
+
+    // Restart timer if slider changes
+    document.getElementById('interval-slider').oninput = function() {
+      document.getElementById('interval-val').textContent = this.value + 's';
+      if (autoTimer) {
+        clearInterval(autoTimer);
+        autoTimer = setInterval(analyzeOnce, parseInt(this.value) * 1000);
+      }
+    };
+  }
+}
+
+// ── UI helpers ──────────────────────────────────────────────────────────
+function showBadge(text) {
+  const badge = document.getElementById('ai-badge');
+  document.getElementById('ai-badge-text').textContent = text;
+  badge.classList.remove('visible');
+  void badge.offsetWidth;  // force reflow
+  badge.classList.add('visible');
+}
+
+function addHistory(text, elapsed, tokens) {
+  const noHist = document.getElementById('no-history');
+  if (noHist) noHist.remove();
+
+  const wrap = document.getElementById('history');
+  const now = new Date().toLocaleTimeString();
+
+  const item = document.createElement('div');
+  item.className = 'history-item';
+
+  let tokensHtml = '';
+  if (tokens) {
+    const cached = tokens.cache_read > 0
+      ? `<span class="cached">+${tokens.cache_read} cached</span>` : '';
+    tokensHtml = `<div class="h-tokens">
+      <span>in: ${tokens.input} tok</span>
+      <span>out: ${tokens.output} tok</span>
+      ${cached}
+      <span>${elapsed}s</span>
+    </div>`;
+  }
+
+  item.innerHTML = `
+    <div class="h-time">${now}</div>
+    <div class="h-text">${text}</div>
+    ${tokensHtml}
+  `;
+
+  wrap.insertBefore(item, wrap.firstChild);
+
+  // Keep last 20 entries
+  while (wrap.children.length > 20) {
+    wrap.removeChild(wrap.lastChild);
+  }
+}
+
+function updateStats(elapsed, tokens) {
+  document.getElementById('s-count').textContent = count;
+  document.getElementById('s-last').textContent = elapsed + 's';
+  document.getElementById('s-latency').textContent =
+    count > 0 ? (totalLatency / count).toFixed(1) + 's' : '—';
+
+  if (tokens && tokens.cache_read > 0) {
+    document.getElementById('s-cache').textContent =
+      cacheHits + ' (' + Math.round(cacheHits / count * 100) + '%)';
+  }
+}
+
+function showKeyBanner() {
+  document.getElementById('key-banner').classList.add('visible');
+}
+
+async function saveKey() {
+  const key = document.getElementById('key-input').value.trim();
+  if (!key.startsWith('sk-ant')) {
+    alert('That doesn\'t look like an Anthropic API key (should start with sk-ant-)');
+    return;
+  }
+  try {
+    await fetch('/api/vision/set-key', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({key})
+    });
+    document.getElementById('key-banner').classList.remove('visible');
+    document.getElementById('key-input').value = '';
+    analyzeOnce();
+  } catch(e) {
+    alert('Could not save key: ' + e.message);
+  }
+}
+</script>
+</body>
+</html>

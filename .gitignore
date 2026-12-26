@@ -1,0 +1,12 @@
+.pio/
+.vscode/
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
+.env
+include/wifi_secrets.h
+xcuserdata/
+*.xcuserstate
+build/
+DerivedData/

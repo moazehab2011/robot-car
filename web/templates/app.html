@@ -1,0 +1,1122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Robot Car">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#07090d" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#eef2f6" media="(prefers-color-scheme: light)">
+<title>Robot Car</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<style>
+  /* ═════════ DESIGN TOKENS (shared with the desktop dashboard) ═════════ */
+  :root {
+    color-scheme: dark;
+    --bg: #07090d; --surface: #0e131b; --raised: #161d28; --raised-2: #1d2633; --inset: #090d13;
+    --border: #222b38; --border-2: #303c4e;
+    --text: #e7ecf3; --text-2: #b4bfce; --muted: #8b98ad;
+    --accent: #22d3ee; --accent-ink: #00161c; --accent-soft: rgba(34, 211, 238, 0.13);
+    --green: #34d399; --green-soft: rgba(52, 211, 153, 0.13);
+    --red: #fb4d6d; --red-2: #e11d48; --red-soft: rgba(251, 77, 109, 0.14);
+    --amber: #fbbf24; --amber-soft: rgba(251, 191, 36, 0.13);
+    --blue: #60a5fa; --violet: #a78bfa;
+    --on-solid: #ffffff;
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+    --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-xl: 20px;
+    --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px;
+    --t-fast: 120ms cubic-bezier(.2,.7,.3,1);
+    --shadow: 0 10px 28px -18px rgba(0,0,0,0.7);
+    --ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      color-scheme: light;
+      --bg: #eef2f6; --surface: #ffffff; --raised: #f1f4f8; --raised-2: #e6ebf1; --inset: #f4f6f9;
+      --border: #d9e0e8; --border-2: #c3cdd8;
+      --text: #0b1220; --text-2: #2c3a4d; --muted: #556275;
+      --accent: #0e7490; --accent-ink: #ffffff; --accent-soft: rgba(14, 116, 144, 0.10);
+      --green: #047857; --green-soft: rgba(4, 120, 87, 0.10);
+      --red: #be123c; --red-2: #9f1239; --red-soft: rgba(190, 18, 60, 0.09);
+      --amber: #a35400; --amber-soft: rgba(180, 83, 9, 0.10);
+      --blue: #1d4ed8; --violet: #6d28d9;
+      --shadow: 0 1px 2px rgba(15,23,42,0.06), 0 10px 24px -18px rgba(15,23,42,0.3);
+    }
+  }
+
+  /* ═════════ BASE ═════════ */
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); }
+  body {
+    color: var(--text); font: 15px/1.4 var(--font-sans); -webkit-font-smoothing: antialiased;
+    display: flex; flex-direction: column; max-width: 560px; margin: 0 auto;
+    padding-top: env(safe-area-inset-top);
+    background: radial-gradient(600px 260px at 50% -60px, var(--accent-soft), transparent 70%), var(--bg);
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+  button, input { font: inherit; color: inherit; }
+  button {
+    background: var(--raised); border: 1px solid var(--border); border-radius: var(--r-md);
+    min-height: 46px; padding: 0 14px; cursor: pointer; font-weight: 600;
+    transition: background var(--t-fast), border-color var(--t-fast), color var(--t-fast), transform var(--t-fast);
+  }
+  button:active:not(:disabled) { transform: scale(0.97); }
+  button:disabled { opacity: .38; cursor: not-allowed; }
+  button:focus-visible, input:focus-visible { outline: none; box-shadow: var(--ring); }
+  .ic { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ═════════ HEADER (connection + mode always visible) ═════════ */
+  header { display: flex; align-items: center; gap: 10px; padding: 10px 16px 8px; }
+  .mark { width: 34px; height: 34px; flex: none; border-radius: 10px; display: grid; place-items: center; color: var(--accent); background: var(--raised); border: 1px solid var(--border-2); }
+  h1 { font-size: 16px; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; line-height: 1.1; }
+  h1 small { display: block; font: 500 10px/1.3 var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+  .hdr-right { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 0; }
+  #status { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; color: var(--text-2); min-width: 0; max-width: 100%; }
+  #statusText { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 3px var(--red-soft); }
+  #dot.wait { background: var(--amber); box-shadow: 0 0 0 3px var(--amber-soft); }
+  #dot.on { background: var(--green); box-shadow: 0 0 0 3px var(--green-soft); }
+  .mode-chip { font: 700 11px/1 var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); padding: 4px 8px; border-radius: 999px; }
+  .mode-chip[data-idle] { color: var(--muted); background: var(--raised); border-color: var(--border); }
+
+  #notice { display: none; margin: 0 16px 8px; padding: 10px 12px; border-radius: var(--r-md); font-size: 13px; background: var(--amber-soft); color: var(--text); border: 1px solid color-mix(in srgb, var(--amber) 50%, transparent); }
+  #notice.show { display: block; }
+  #notice.bad { background: var(--red-soft); border-color: color-mix(in srgb, var(--red) 55%, transparent); }
+
+  /* ═════════ LAYOUT ═════════ */
+  main { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; padding: 4px 16px 12px; }
+  section { display: none; flex-direction: column; gap: 12px; }
+  section.active { display: flex; animation: tab-in 180ms ease-out; }
+  @keyframes tab-in { from { opacity: 0; transform: translateY(4px); } }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-xl); padding: 14px; box-shadow: var(--shadow); }
+  h2 { font: 600 10.5px/1.2 var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 700; }
+  .hint { font-size: 13px; color: var(--muted); }
+
+  /* ═════════ STOP + NAV ═════════ */
+  #stopBar { padding: 8px 16px; }
+  #stop {
+    width: 100%; min-height: 60px; border: 0; border-radius: var(--r-lg);
+    background: linear-gradient(180deg, var(--red), var(--red-2)); color: var(--on-solid);
+    font-size: 18px; font-weight: 800; letter-spacing: .12em;
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    box-shadow: 0 12px 26px -12px var(--red);
+  }
+  #stop .ic { width: 24px; height: 24px; stroke-width: 2.2; }
+  #stop:active { filter: brightness(0.9); }
+  nav { display: flex; border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); background: color-mix(in srgb, var(--surface) 85%, transparent); }
+  nav button { flex: 1; background: none; border: 0; border-radius: 0; min-height: 56px; color: var(--muted); font-size: 11.5px; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; position: relative; padding: 0 2px; }
+  nav button .ic { width: 22px; height: 22px; }
+  nav button.active { color: var(--accent); }
+  nav button.active::before { content: ""; position: absolute; top: -1px; left: 28%; right: 28%; height: 2px; border-radius: 2px; background: var(--accent); }
+  nav button:active:not(:disabled) { transform: none; }
+
+  /* ═════════ DRIVE ═════════ */
+  .pad-card { padding: 18px 14px; }
+  #pad {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; max-width: 300px; margin: 0 auto; touch-action: none;
+  }
+  #pad button {
+    aspect-ratio: 1; touch-action: none; border-radius: 22px; display: grid; place-items: center;
+    background: linear-gradient(180deg, var(--raised-2), var(--raised)); border: 1px solid var(--border-2); color: var(--text);
+    box-shadow: 0 3px 0 rgba(0,0,0,0.3);
+  }
+  #pad button .ic { width: 34px; height: 34px; stroke-width: 2.4; }
+  #pad button.held { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); box-shadow: 0 0 28px -6px var(--accent); transform: scale(0.96); }
+  #pad .center {
+    grid-column: 2; display: flex; align-items: center; justify-content: center; text-align: center;
+    font: 600 11px/1.3 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); min-width: 0; overflow: hidden;
+    border-radius: 50%; border: 1px dashed var(--border-2); background: var(--inset); padding: 8px;
+  }
+  .prox-strip { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; margin-top: 16px; padding: 10px 12px; border-radius: var(--r-md); background: var(--inset); border: 1px solid var(--border); }
+  .prox-strip .lbl { font: 600 10.5px/1 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+  .prox-strip .mini { height: 6px; border-radius: 3px; background: var(--raised-2); overflow: hidden; }
+  .prox-strip .mini i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--green); transition: width 200ms, background 200ms; }
+  #dDist { font: 700 15px/1 var(--font-mono); min-width: 60px; text-align: right; }
+  .aim { margin-top: 12px; padding: 12px; border-radius: var(--r-md); background: var(--inset); border: 1px solid var(--border); transition: opacity 160ms; }
+  .aim.off { opacity: 0.55; }
+  .aim-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .aim-head .lbl { font: 600 10.5px/1 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+  #aimVal { font: 700 20px/1 var(--font-mono); color: var(--accent); min-width: 56px; text-align: right; }
+  .aim-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; margin-top: 4px; }
+  #aimSlider { height: 48px; }
+  #aimSlider::-webkit-slider-thumb { width: 34px; height: 34px; margin-top: -13px; }
+  #aimSlider::-moz-range-thumb { width: 24px; height: 24px; }
+  #aimCenter { min-height: 44px; padding: 0 12px; font-size: 13px; }
+  .aim-ends { display: flex; justify-content: space-between; padding-right: calc(10px + var(--aim-btn, 76px)); font: 500 10px/1 var(--font-mono); color: var(--muted); letter-spacing: 0.06em; }
+  #aimHint { margin-top: 6px; font-size: 12.5px; color: var(--amber); display: none; }
+  .aim.off #aimHint { display: block; }
+
+  .speed-head { display: flex; align-items: baseline; justify-content: space-between; }
+  .speed-head .num { font-size: 22px; }
+  #modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  #modes button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #modes button { padding: 8px 2px; font-size: 12px; min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; border-radius: var(--r-md); }
+  #modes button .ic { color: var(--muted); width: 21px; height: 21px; }
+  #modes button.active { background: var(--accent-soft); border-color: var(--accent); color: var(--text); font-weight: 700; box-shadow: 0 0 0 1px var(--accent) inset; }
+  #modes button.active .ic { color: var(--accent); }
+
+  .sounds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .sounds button { text-align: left; font-weight: 600; font-size: 14px; }
+  .sounds button.playing { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; animation: playing 0.9s ease-in-out infinite alternate; }
+  @keyframes playing { to { box-shadow: 0 0 0 4px var(--accent-soft); } }
+
+  input[type=range] {
+    --pct: 50%;
+    width: 100%; height: 40px; -webkit-appearance: none; appearance: none; background: transparent; touch-action: pan-y; cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--accent) var(--pct), var(--raised-2) var(--pct)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -10px; border-radius: 50%; background: var(--surface); border: 4px solid var(--accent); box-shadow: 0 2px 10px rgba(0,0,0,0.35); }
+  input[type=range]::-moz-range-track { height: 8px; border-radius: 4px; background: var(--raised-2); }
+  input[type=range]::-moz-range-progress { height: 8px; border-radius: 4px; background: var(--accent); }
+  input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--surface); border: 4px solid var(--accent); }
+  input[type=range]:focus-visible { box-shadow: none; }
+  input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: var(--ring); }
+  .setting + .setting { margin-top: 14px; }
+  .switch { min-width: 72px; }
+  .switch.on { background: var(--green); border-color: var(--green); color: var(--accent-ink); font-weight: 700; }
+  @media (prefers-color-scheme: light) { .switch.on { color: #fff; } }
+
+  /* ═════════ DEBUG ═════════ */
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px; min-width: 0; }
+  .stat small { display: block; font: 600 10px/1.2 var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+  .stat b { font: 700 17px/1.2 var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; display: block; overflow: hidden; text-overflow: ellipsis; }
+  canvas { display: block; width: 100%; }
+  #distChart, #runChart { height: 140px; }
+  .scope { border-radius: var(--r-md); overflow: hidden; border: 1px solid #12352a; background: #020a08; }
+  #radar { height: auto; aspect-ratio: 2 / 1.1; }
+  .bar { display: grid; grid-template-columns: 58px 1fr 46px; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
+  .bar + .bar { margin-top: 9px; }
+  .track { position: relative; height: 10px; background: var(--raised-2); border-radius: 5px; overflow: hidden; }
+  .fill { position: absolute; top: 0; bottom: 0; background: var(--accent); border-radius: 5px; }
+  .tick { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); opacity: 0.75; }
+  .val { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); }
+  #console { height: 200px; overflow-y: auto; padding: 8px 10px; border-radius: var(--r-md); background: var(--inset); border: 1px solid var(--border); font: 11.5px/1.5 var(--font-mono); color: var(--text-2); -webkit-user-select: text; user-select: text; word-break: break-all; }
+  #console .sent { color: var(--blue); }
+  #console .warn { color: var(--amber); }
+
+  /* ═════════ TUNE + RUNS ═════════ */
+  .item { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--border); }
+  .item:first-child { border-top: 0; }
+  .item .grow { flex: 1; min-width: 0; }
+  .item .grow div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .hint.num { font-weight: 500; font-size: 12px; }
+  input[type=text] { flex: 1; min-width: 0; height: 46px; padding: 0 12px; background: var(--inset); border: 1px solid var(--border-2); border-radius: var(--r-md); font-size: 16px; -webkit-user-select: text; user-select: text; }
+  input[type=text]::placeholder { color: var(--muted); }
+  #record { display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 700; }
+  #record::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--red); }
+  #record.rec { background: var(--red); border-color: var(--red); color: var(--on-solid); }
+  #record.rec::before { background: var(--on-solid); animation: rec 1s steps(2) infinite; }
+  @keyframes rec { 50% { opacity: 0.2; } }
+  #runEvents { max-height: 150px; overflow-y: auto; font: 11.5px/1.5 var(--font-mono); color: var(--muted); margin-top: 8px; }
+
+  @media (max-width: 340px) {
+    #modes { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    #modes button { font-size: 10.5px; min-height: 58px; }
+    #pad .center { font-size: 9.5px; }
+    .stat b { font-size: 14px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-logo" viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="11" rx="3"/><circle cx="9" cy="12.5" r="1.6"/><circle cx="15" cy="12.5" r="1.6"/><path d="M12 7V4M10 4h4M2 11v4M22 11v4"/></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/></symbol>
+    <symbol id="i-pad" viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="11" rx="5"/><path d="M7.5 10.5v4M5.5 12.5h4"/><circle cx="15.5" cy="11.5" r=".9"/><circle cx="17.8" cy="13.8" r=".9"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/></symbol>
+    <symbol id="i-line" viewBox="0 0 24 24"><path d="M3 17c3 0 3-10 6-10s3 10 6 10 3-10 6-10"/></symbol>
+    <symbol id="i-radar" viewBox="0 0 24 24"><path d="M12 12L19 5"/><path d="M20 12a8 8 0 1 1-8-8"/><path d="M16 12a4 4 0 1 1-4-4"/><circle cx="12" cy="12" r="1"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8"/></symbol>
+    <symbol id="i-scan" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/><path d="M11 8v3l2 1"/></symbol>
+    <symbol id="i-siren" viewBox="0 0 24 24"><path d="M7 18v-6a5 5 0 0 1 10 0v6"/><path d="M4 18h16v3H4z"/><path d="M12 3v2M4.5 6l1.4 1.4M19.5 6l-1.4 1.4"/></symbol>
+    <symbol id="i-octagon" viewBox="0 0 24 24"><path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/><path d="M8.5 12h7"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+    <symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></symbol>
+  </defs>
+</svg>
+
+<header>
+  <div class="mark" aria-hidden="true"><svg class="ic"><use href="#i-logo"/></svg></div>
+  <h1>Robot Car<small>Control</small></h1>
+  <div class="hdr-right">
+    <div id="status" role="status"><span id="dot"></span><span id="statusText">Connecting…</span></div>
+    <span class="mode-chip" id="hdrMode" data-idle aria-label="Current mode">—</span>
+  </div>
+</header>
+<div id="notice" role="alert"></div>
+
+<main>
+  <section id="tab-drive" class="active">
+    <div class="card pad-card">
+      <div id="pad" aria-label="Drive controls">
+        <button data-cmd="F" style="grid-column:2" aria-label="Forward"><svg class="ic"><use href="#i-up"/></svg></button>
+        <button data-cmd="L" style="grid-column:1" aria-label="Spin left"><svg class="ic"><use href="#i-left"/></svg></button>
+        <div class="center" id="padHint">Hold to drive</div>
+        <button data-cmd="R" aria-label="Spin right"><svg class="ic"><use href="#i-right"/></svg></button>
+        <button data-cmd="B" style="grid-column:2" aria-label="Backward"><svg class="ic"><use href="#i-down"/></svg></button>
+      </div>
+      <div class="prox-strip" aria-live="off">
+        <span class="lbl">Nearest</span>
+        <span class="mini" aria-hidden="true"><i id="dBar"></i></span>
+        <span id="dDist">–</span>
+      </div>
+      <div class="aim" id="aimBox">
+        <div class="aim-head">
+          <span class="lbl">Radar aim</span>
+          <span id="aimVal" aria-hidden="true">90°</span>
+        </div>
+        <div class="aim-row">
+          <!-- Slider value is 180 − angle, so dragging left turns the sonar left, matching the radar drawing (0° on the right). -->
+          <input type="range" id="aimSlider" min="0" max="180" step="5" value="90" aria-label="Radar servo angle" aria-valuetext="90 degrees">
+          <button id="aimCenter" type="button" aria-label="Center the radar">Center</button>
+        </div>
+        <div class="aim-ends" aria-hidden="true"><span>◀ 180°</span><span>90°</span><span>0° ▶</span></div>
+        <div id="aimHint" role="note">The car steers the radar itself in this mode.</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="speed-head"><h2>Speed</h2><span class="num" data-show="spd"></span></div>
+      <input type="range" min="80" max="255" step="5" data-setting="spd" aria-label="Speed">
+    </div>
+    <div class="card">
+      <h2>Mode</h2>
+      <div id="modes"></div>
+    </div>
+    <div class="card">
+      <h2>Sound (through the motors)</h2>
+      <div class="sounds">
+        <button data-sound="1">📯 Horn</button>
+        <button data-sound="2">🎵 Tune</button>
+      </div>
+    </div>
+    <div class="card row">
+      <div><div style="font-weight:600">Collision guard</div><div class="hint">Stops the car under 10 cm</div></div>
+      <button id="guard" class="switch" aria-pressed="false">Off</button>
+    </div>
+  </section>
+
+  <section id="tab-debug">
+    <div class="stats">
+      <div class="stat"><small>Distance</small><b id="sDist">–</b></div>
+      <div class="stat"><small>Servo</small><b id="sAngle">–</b></div>
+      <div class="stat"><small>Mode</small><b id="sMode" style="font-size:14px">–</b></div>
+      <div class="stat"><small>Wi-Fi</small><b id="sRssi">–</b></div>
+      <div class="stat"><small>Last data</small><b id="sAge">–</b></div>
+      <div class="stat"><small>Uptime</small><b id="sUp">–</b></div>
+    </div>
+    <div class="card"><h2>Radar</h2><div class="scope"><canvas id="radar" role="img" aria-label="Sonar sweep"></canvas></div></div>
+    <div class="card"><h2>Distance, last 30 seconds (cm)</h2><canvas id="distChart"></canvas></div>
+    <div class="card">
+      <h2>Motors</h2>
+      <div class="bar"><span>Left</span><div class="track"><div class="tick" style="left:50%"></div><div class="fill" id="mL"></div></div><span class="val" id="mLv">–</span></div>
+      <div class="bar"><span>Right</span><div class="track"><div class="tick" style="left:50%"></div><div class="fill" id="mR"></div></div><span class="val" id="mRv">–</span></div>
+    </div>
+    <div class="card">
+      <h2>Line sensors · mark = threshold</h2>
+      <div class="bar"><span>Left</span><div class="track"><div class="fill" id="lL" style="left:0"></div><div class="tick" data-thresh></div></div><span class="val" id="lLv">–</span></div>
+      <div class="bar"><span>Middle</span><div class="track"><div class="fill" id="lM" style="left:0"></div><div class="tick" data-thresh></div></div><span class="val" id="lMv">–</span></div>
+      <div class="bar"><span>Right</span><div class="track"><div class="fill" id="lR" style="left:0"></div><div class="tick" data-thresh></div></div><span class="val" id="lRv">–</span></div>
+    </div>
+    <div class="card">
+      <div class="row" style="margin-bottom:10px">
+        <h2 style="margin:0">Messages</h2>
+        <button id="showAll" class="switch" aria-pressed="false" style="min-height:38px;font-size:13px">Show raw data</button>
+      </div>
+      <div id="console" aria-live="off"></div>
+    </div>
+  </section>
+
+  <section id="tab-sounds">
+    <div id="soundGroups" style="display:flex;flex-direction:column;gap:12px"></div>
+  </section>
+
+  <section id="tab-tune">
+    <div class="card">
+      <h2>Changes apply right away</h2>
+      <div class="setting">
+        <div class="row"><span>Speed</span><span class="num" data-show="spd"></span></div>
+        <input type="range" min="80" max="255" step="5" data-setting="spd" aria-label="Speed">
+      </div>
+      <div class="setting">
+        <div class="row"><span>Obstacle distance</span><span class="num"><span data-show="obstacle"></span> cm</span></div>
+        <input type="range" min="10" max="100" step="1" data-setting="obstacle" aria-label="Obstacle distance">
+        <div class="hint">Obstacle mode starts turning when something is this close.</div>
+      </div>
+      <div class="setting">
+        <div class="row"><span>Line threshold</span><span class="num" data-show="line"></span></div>
+        <input type="range" min="0" max="999" step="5" data-setting="line" aria-label="Line threshold">
+        <div class="hint">Readings below this count as on the line. Check the Debug tab to find a good value.</div>
+      </div>
+      <button id="resetSettings" style="margin-top:14px;width:100%">Back to defaults</button>
+    </div>
+    <div class="card">
+      <h2>Saved setups</h2>
+      <div class="row">
+        <input type="text" id="presetName" placeholder="Name, like Kitchen floor" maxlength="30" aria-label="Setup name">
+        <button id="savePreset">Save</button>
+      </div>
+      <div id="presets" style="margin-top:6px"></div>
+    </div>
+  </section>
+
+  <section id="tab-runs">
+    <div class="card">
+      <button id="record" style="width:100%">Start recording</button>
+      <div class="hint" style="margin-top:8px">Saves readings 5 times a second, up to 10 minutes. The last 10 runs stay on this phone.</div>
+    </div>
+    <div class="card" id="runDetail" style="display:none">
+      <div class="row"><h2 id="runTitle" style="margin:0"></h2><button id="runClose">Close</button></div>
+      <div class="hint" id="runSummary" style="margin:6px 0"></div>
+      <canvas id="runChart"></canvas>
+      <div class="hint" style="margin-top:4px"><span style="color:var(--accent)">■</span> Distance <span style="color:var(--blue);margin-left:8px">■</span> Motor power</div>
+      <div id="runEvents"></div>
+    </div>
+    <div class="card">
+      <h2>Past runs</h2>
+      <div id="runs"></div>
+    </div>
+  </section>
+</main>
+
+<div id="stopBar"><button id="stop"><svg class="ic" aria-hidden="true"><use href="#i-octagon"/></svg>STOP</button></div>
+<nav>
+  <button data-tab="drive" class="active" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-pad"/></svg>Drive</button>
+  <button data-tab="debug"><svg class="ic" aria-hidden="true"><use href="#i-activity"/></svg>Debug</button>
+  <button data-tab="sounds"><svg class="ic" aria-hidden="true"><use href="#i-music"/></svg>Sounds</button>
+  <button data-tab="tune"><svg class="ic" aria-hidden="true"><use href="#i-sliders"/></svg>Tune</button>
+  <button data-tab="runs"><svg class="ic" aria-hidden="true"><use href="#i-rec"/></svg>Runs</button>
+</nav>
+
+<script>
+const $ = id => document.getElementById(id);
+const MODES = ['Standby', 'Manual', 'Obstacle', 'Line', 'Radar', 'Follow', 'Scan', 'Cop'];
+const MODE_KEYS = ['STANDBY', 'MANUAL', 'OBSTACLE', 'LINE', 'RADAR', 'FOLLOW', 'FASTSCAN', 'COP'];
+const MODE_ICONS = ['power', 'pad', 'shield', 'line', 'radar', 'target', 'scan', 'siren'];
+const DEFAULTS = { spd: 180, obstacle: 25, line: 350 };
+const COMMAND = { spd: 'V', obstacle: 'O', line: 'T' };
+const HEARTBEAT_MS = 300;
+const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+// Browser storage can be missing or full, so nothing here may depend on it.
+const store = {
+  get(key, fallback) {
+    try { const v = localStorage.getItem('car.' + key); return v === null ? fallback : JSON.parse(v); }
+    catch { return fallback; }
+  },
+  set(key, value) {
+    try { localStorage.setItem('car.' + key, JSON.stringify(value)); return true; }
+    catch { return false; }
+  },
+};
+
+const state = {
+  serverUp: false, carUp: false, carInfo: '',
+  mode: null, guard: false,
+  dist: null, angle: 90, tel: null,
+  lastData: 0, lastTel: 0, carSince: 0,
+  history: [], sweep: new Array(46).fill(null),
+  settingsSynced: false, showRaw: false,
+};
+let settings = { ...DEFAULTS, ...store.get('settings', {}) };
+let settingsTouched = store.get('settings', null) !== null;
+
+const pad3 = v => String(v).padStart(3, '0');
+
+// ── Connection ───────────────────────────────────────────
+const socket = typeof io === 'function' ? io() : null;
+
+function send(cmd, quiet) {
+  if (!socket || !socket.connected) return false;
+  // Not volatile: that drops messages while the transport is busy, which could lose a stop.
+  // The connected check above means nothing is queued up and replayed after a reconnect.
+  socket.emit('command', { cmd });
+  if (!quiet) log('→ ' + cmd, 'sent');
+  return true;
+}
+
+if (socket) {
+  socket.on('connect', () => { state.serverUp = true; renderStatus(); });
+  socket.on('disconnect', () => {
+    state.serverUp = false; state.carUp = false; state.settingsSynced = false;
+    releaseDrive(false); renderStatus();
+  });
+  socket.on('server_status', d => {
+    state.carUp = !!d.connected; state.carInfo = d.info || '';
+    if (state.carUp) state.carSince = Date.now();
+    else { state.settingsSynced = false; releaseDrive(false); }
+    renderStatus();
+  });
+  socket.on('arduino_msg', d => onLine(String(d.data)));
+} else {
+  showNotice('The connection library did not load. This page needs internet access once to start.', true);
+}
+
+setInterval(() => { if (!document.hidden) send('P', true); }, HEARTBEAT_MS);
+
+document.addEventListener('visibilitychange', () => {
+  // Leaving the page stops the car here; the heartbeat stop covers a page that gets killed.
+  if (document.hidden) { releaseDrive(true); }
+});
+
+function onLine(line) {
+  state.lastData = Date.now();
+  const point = line.match(/^(\d+),(\d+)$/);
+  if (point) {
+    state.angle = +point[1]; state.dist = +point[2];
+    reflectAim(state.angle);
+    state.sweep[Math.round(state.angle / 4)] = state.dist;
+    state.history.push([Date.now(), state.dist]);
+    if (state.history.length > 900) state.history.splice(0, 100);
+    if (state.showRaw) log(line);
+    return;
+  }
+  if (line.startsWith('TEL:')) { onTelemetry(line); if (state.showRaw) log(line); return; }
+
+  if (line.startsWith('MODE:')) {
+    const i = MODE_KEYS.indexOf(line.slice(5));
+    if (i >= 0) setMode(i);
+  } else if (line.startsWith('SOUND:')) { soundFinished(); }
+  else if (line.startsWith('PROX:ON')) { setGuard(true); }
+  else if (line.startsWith('PROX:OFF')) { setGuard(false); }
+  else if (line.startsWith('SAFE:LINK_LOST')) {
+    showNotice('The car lost contact with this phone, so it stopped and went to Standby. Tap Manual to drive again.', true);
+    releaseDrive(false);
+  }
+  const warn = /^(SAFE|PROX:BLOCKED|PROX:ALERT|OA:BLOCKED|COP:LOST)/.test(line);
+  log(line, warn ? 'warn' : '');
+  if (recording) recording.events.push([Date.now() - recording.start, line]);
+}
+
+function onTelemetry(line) {
+  const f = line.slice(4).split(',').map(Number);
+  if (f.length < 12 || f.some(Number.isNaN)) return;
+  const fresh = !state.lastTel || Date.now() - state.lastTel > 3000;
+  state.lastTel = Date.now();
+  state.tel = { mode: f[0], spd: f[1], motorL: f[2], motorR: f[3], lineL: f[4], lineM: f[5], lineR: f[6], line: f[7], obstacle: f[8], rssi: f[9], up: f[10] };
+  setMode(f[0]);
+  setGuard(!!f[11]);
+  if ($('notice').dataset.kind === 'firmware') hideNotice();
+
+  if (fresh || !state.settingsSynced) {
+    state.settingsSynced = true;
+    if (settingsTouched) pushSettings();
+    else { settings = { spd: f[1], obstacle: f[8], line: f[7] }; renderSettings(); }
+  }
+}
+
+// ── Status and notices ───────────────────────────────────
+function renderStatus() {
+  const dot = $('dot'), text = $('statusText');
+  const live = Date.now() - state.lastData < 1500 || soundPlaying !== null;
+  dot.className = '';
+  if (!state.serverUp) { text.textContent = 'Can’t reach the Mac'; }
+  else if (!state.carUp) { dot.className = 'wait'; text.textContent = state.carInfo || 'Looking for the car…'; }
+  else if (!live) { dot.className = 'wait'; text.textContent = 'Car is not responding'; }
+  else { dot.className = 'on'; text.textContent = state.carInfo || 'Connected'; }
+}
+
+function showNotice(msg, bad, kind) {
+  const n = $('notice');
+  n.textContent = msg;
+  n.className = 'show' + (bad ? ' bad' : '');
+  n.dataset.kind = kind || '';
+}
+function hideNotice() { $('notice').className = ''; $('notice').dataset.kind = ''; }
+$('notice').addEventListener('click', hideNotice);
+
+// ── Driving ──────────────────────────────────────────────
+let heldButton = null;
+
+function canDrive() { return state.mode === null || state.mode === 1 || state.mode === 7; }
+
+function releaseDrive(sendStop) {
+  if (heldButton) { heldButton.classList.remove('held'); heldButton = null; if (sendStop) send('S'); }
+  else if (sendStop) send('S');
+}
+
+document.querySelectorAll('#pad button').forEach(btn => {
+  btn.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (!canDrive()) return;
+    if (heldButton) heldButton.classList.remove('held');
+    heldButton = btn;
+    btn.classList.add('held');
+    try { btn.setPointerCapture(e.pointerId); } catch {}
+    send(btn.dataset.cmd);
+  });
+  const release = () => { if (heldButton === btn) releaseDrive(true); };
+  btn.addEventListener('pointerup', release);
+  btn.addEventListener('pointercancel', release);
+  btn.addEventListener('lostpointercapture', release);
+  btn.addEventListener('contextmenu', e => e.preventDefault());
+});
+window.addEventListener('blur', () => { if (heldButton) releaseDrive(true); });
+
+$('stop').addEventListener('click', () => { hideNotice(); releaseDrive(false); send('S'); send('0'); });
+
+MODES.forEach((name, i) => {
+  const b = document.createElement('button');
+  b.innerHTML = `<svg class="ic" aria-hidden="true"><use href="#i-${MODE_ICONS[i]}"/></svg><span>${name}</span>`;
+  b.addEventListener('click', () => { hideNotice(); releaseDrive(false); send(String(i)); });
+  $('modes').appendChild(b);
+});
+
+function setMode(i) {
+  if (state.mode === i) return;
+  state.mode = i;
+  [...$('modes').children].forEach((b, n) => {
+    b.classList.toggle('active', n === i);
+    b.setAttribute('aria-pressed', n === i);
+  });
+  $('sMode').textContent = MODES[i];
+  const chip = $('hdrMode');
+  chip.textContent = MODES[i];
+  chip.toggleAttribute('data-idle', i === 0);
+  const driveable = canDrive();
+  document.querySelectorAll('#pad button').forEach(b => { b.disabled = !driveable; });
+  $('padHint').textContent = driveable ? 'Hold to drive' : 'Choose Manual to drive';
+  if (!driveable) releaseDrive(false);
+  updateAimEnabled();
+}
+
+// ── Radar aim (sonar servo) ──────────────────────────────
+// Sends W + 3-digit angle. The firmware ignores W in Obstacle, Line and Follow.
+const AIM_LOCKED_MODES = [2, 3, 5];
+const AIM_THROTTLE_MS = 80;
+const aimSlider = $('aimSlider');
+let aimSent = null, aimLastSend = 0, aimTimer = null, aimDragging = false, aimLastInput = 0;
+
+const aimAngle = () => 180 - (+aimSlider.value);
+function showAim(angle) {
+  $('aimVal').textContent = angle + '°';
+  aimSlider.setAttribute('aria-valuetext', angle + ' degrees');
+  paintRange(aimSlider);
+}
+function sendAim(force) {
+  clearTimeout(aimTimer); aimTimer = null;
+  const a = aimAngle();
+  if (!force && a === aimSent) return;
+  if (send('W' + pad3(a))) { aimSent = a; aimLastSend = Date.now(); }
+}
+function setAim(angle) {
+  angle = Math.max(0, Math.min(180, Math.round(angle / 5) * 5));
+  aimSlider.value = 180 - angle;
+  showAim(angle);
+}
+function reflectAim(angle) {
+  // Show the live servo angle unless the user is (or just was) moving the slider.
+  if (aimDragging || Date.now() - aimLastInput < 1000) return;
+  aimSlider.value = 180 - Math.max(0, Math.min(180, angle));
+  showAim(angle);
+}
+function updateAimEnabled() {
+  const locked = AIM_LOCKED_MODES.includes(state.mode);
+  aimSlider.disabled = locked;
+  $('aimCenter').disabled = locked;
+  $('aimBox').classList.toggle('off', locked);
+}
+aimSlider.addEventListener('pointerdown', () => { aimDragging = true; });
+['pointerup', 'pointercancel'].forEach(t => aimSlider.addEventListener(t, () => { aimDragging = false; aimLastInput = Date.now(); }));
+aimSlider.addEventListener('input', () => {
+  aimLastInput = Date.now();
+  showAim(aimAngle());
+  const wait = AIM_THROTTLE_MS - (Date.now() - aimLastSend);
+  if (wait <= 0) sendAim();
+  else if (!aimTimer) aimTimer = setTimeout(sendAim, wait);   // trailing send keeps the latest value
+});
+aimSlider.addEventListener('change', () => { aimDragging = false; aimLastInput = Date.now(); sendAim(); });  // final value
+$('aimCenter').addEventListener('click', () => { aimLastInput = Date.now(); setAim(90); sendAim(true); });
+showAim(90);
+
+function setGuard(on) {
+  state.guard = on;
+  $('guard').classList.toggle('on', on);
+  $('guard').textContent = on ? 'On' : 'Off';
+  $('guard').setAttribute('aria-pressed', on);
+}
+$('guard').addEventListener('click', () => send('G'));
+
+// Sound ids match playSound() in src/main.cpp.
+const SOUND_GROUPS = [
+  ['Car', [[1, '📯 Horn'], [3, '🔔 Beep'], [4, '🔔 Double beep'], [5, '🚨 Siren'], [6, '🚓 Police'], [7, '⏰ Alarm']]],
+  ['Effects', [[8, '🤖 Robot talk'], [9, '🔫 Laser'], [10, '⚡ Power up'], [11, '🔋 Power down'], [12, '✅ Success'], [13, '❌ Error'], [14, '😗 Whistle'], [15, '🦗 Cricket']]],
+  ['Songs', [[2, '🎵 Tune'], [16, '🎺 Fanfare'], [17, '🎂 Happy Birthday'], [18, '⭐ Twinkle'], [19, '🔔 Jingle Bells'], [20, '🎼 Ode to Joy']]],
+];
+SOUND_GROUPS.forEach(([title, sounds]) => {
+  const card = document.createElement('div'); card.className = 'card';
+  const h = document.createElement('h2'); h.textContent = title;
+  const grid = document.createElement('div'); grid.className = 'sounds';
+  sounds.forEach(([id, label]) => {
+    const b = document.createElement('button');
+    b.dataset.sound = id; b.textContent = label;
+    grid.appendChild(b);
+  });
+  card.append(h, grid);
+  $('soundGroups').appendChild(card);
+});
+
+// One sound at a time, so repeated taps can't keep the motors buzzing and heat them up.
+let soundPlaying = null, soundTimer = null;
+function markSound(id) {
+  soundPlaying = id;
+  document.querySelectorAll('[data-sound]').forEach(b => b.classList.toggle('playing', id !== null && +b.dataset.sound === id));
+}
+function soundFinished() { clearTimeout(soundTimer); markSound(null); }
+document.querySelectorAll('[data-sound]').forEach(b => b.addEventListener('click', () => {
+  if (soundPlaying !== null) return;
+  if (send('M' + pad3(+b.dataset.sound))) {
+    markSound(+b.dataset.sound);
+    soundTimer = setTimeout(() => markSound(null), 6000);
+  }
+}));
+
+// ── Tuning ───────────────────────────────────────────────
+function paintRange(r) {
+  const min = +r.min || 0, max = +r.max || 100;
+  r.style.setProperty('--pct', ((r.value - min) / (max - min) * 100) + '%');
+}
+function renderSettings() {
+  document.querySelectorAll('[data-setting]').forEach(el => { el.value = settings[el.dataset.setting]; paintRange(el); });
+  document.querySelectorAll('[data-show]').forEach(el => { el.textContent = settings[el.dataset.show]; });
+  document.querySelectorAll('[data-thresh]').forEach(el => { el.style.left = (settings.line / 1023 * 100) + '%'; });
+}
+
+function pushSetting(key) { send(COMMAND[key] + pad3(settings[key])); }
+function pushSettings() { Object.keys(COMMAND).forEach(pushSetting); }
+function saveSettings() { settingsTouched = true; store.set('settings', settings); }
+
+document.querySelectorAll('[data-setting]').forEach(el => {
+  let last = 0;
+  el.addEventListener('input', () => {
+    settings[el.dataset.setting] = +el.value;
+    renderSettings();
+    if (Date.now() - last > 120) { last = Date.now(); pushSetting(el.dataset.setting); }
+  });
+  el.addEventListener('change', () => { pushSetting(el.dataset.setting); saveSettings(); });
+});
+
+$('resetSettings').addEventListener('click', () => {
+  settings = { ...DEFAULTS }; renderSettings(); pushSettings(); saveSettings();
+});
+
+function renderPresets() {
+  const list = store.get('presets', []), box = $('presets');
+  box.replaceChildren();
+  if (!list.length) {
+    const p = document.createElement('div');
+    p.className = 'hint'; p.style.marginTop = '8px';
+    p.textContent = 'Save your settings here when you find ones that work.';
+    box.appendChild(p);
+    return;
+  }
+  list.forEach((preset, i) => {
+    const row = document.createElement('div'); row.className = 'item';
+    const info = document.createElement('div'); info.className = 'grow';
+    const name = document.createElement('div'); name.textContent = preset.name;
+    const detail = document.createElement('div'); detail.className = 'hint num';
+    detail.textContent = `Speed ${preset.spd} · ${preset.obstacle} cm · Line ${preset.line}`;
+    info.append(name, detail);
+    const use = document.createElement('button'); use.textContent = 'Use';
+    use.addEventListener('click', () => {
+      settings = { spd: preset.spd, obstacle: preset.obstacle, line: preset.line };
+      renderSettings(); pushSettings(); saveSettings();
+    });
+    const del = confirmButton(() => {
+      const next = store.get('presets', []); next.splice(i, 1);
+      store.set('presets', next); renderPresets();
+    });
+    row.append(info, use, del);
+    box.appendChild(row);
+  });
+}
+
+$('savePreset').addEventListener('click', () => {
+  const name = $('presetName').value.trim();
+  if (!name) { $('presetName').focus(); return; }
+  const list = store.get('presets', []);
+  list.unshift({ name, ...settings });
+  if (!store.set('presets', list)) { showNotice('This setup couldn’t be saved because phone storage isn’t available.', true); return; }
+  $('presetName').value = '';
+  renderPresets();
+});
+
+// First tap arms the button, second tap deletes.
+function confirmButton(action) {
+  const b = document.createElement('button');
+  b.textContent = 'Delete';
+  let armed;
+  b.addEventListener('click', () => {
+    if (armed) { clearTimeout(armed); action(); return; }
+    b.textContent = 'Sure?';
+    armed = setTimeout(() => { armed = null; b.textContent = 'Delete'; }, 2500);
+  });
+  return b;
+}
+
+// ── Run recording ────────────────────────────────────────
+const RUN_COLUMNS = ['ms', 'mode', 'speed', 'motorL', 'motorR', 'lineL', 'lineM', 'lineR', 'distance', 'servo', 'rssi'];
+let recording = null, recordTimer = null;
+
+function sample() {
+  if (!recording) return;
+  const ms = Date.now() - recording.start;
+  if (ms > 600000) { stopRecording(); return; }
+  const t = state.tel || {};
+  const n = v => v === undefined ? null : v;
+  recording.rows.push([ms, state.mode, n(t.spd), n(t.motorL), n(t.motorR), n(t.lineL), n(t.lineM), n(t.lineR), state.dist, state.angle, n(t.rssi)]);
+  $('record').textContent = `Stop recording (${Math.floor(ms / 1000)}s)`;
+}
+
+function startRecording() {
+  recording = { start: Date.now(), settings: { ...settings }, rows: [], events: [] };
+  recordTimer = setInterval(sample, 200);
+  $('record').classList.add('rec');
+  sample();
+}
+
+function stopRecording() {
+  clearInterval(recordTimer);
+  const run = recording; recording = null;
+  $('record').classList.remove('rec');
+  $('record').textContent = 'Start recording';
+  if (!run.rows.length) return;
+  const runs = store.get('runs', []);
+  runs.unshift(run);
+  runs.length = Math.min(runs.length, 10);
+  let saved = store.set('runs', runs);
+  while (!saved && runs.length > 1) { runs.pop(); saved = store.set('runs', runs); }
+  if (!saved) { showNotice('This run was too big to save on this phone.', true); return; }
+  renderRuns();
+  openRun(0);
+}
+$('record').addEventListener('click', () => recording ? stopRecording() : startRecording());
+
+function runName(run) {
+  return new Date(run.start).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function runCsv(run) {
+  const label = v => v === null ? '' : v;
+  const lines = [RUN_COLUMNS.join(',')];
+  run.rows.forEach(r => lines.push(r.map((v, i) => i === 1 && v !== null ? MODES[v] : label(v)).join(',')));
+  lines.push('', 'ms,event');
+  run.events.forEach(([ms, text]) => lines.push(`${ms},"${text.replace(/"/g, '""')}"`));
+  return lines.join('\n');
+}
+
+function downloadRun(run) {
+  const url = URL.createObjectURL(new Blob([runCsv(run)], { type: 'text/csv' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `robot-run-${new Date(run.start).toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+function renderRuns() {
+  const runs = store.get('runs', []), box = $('runs');
+  box.replaceChildren();
+  if (!runs.length) {
+    const p = document.createElement('div'); p.className = 'hint';
+    p.textContent = 'Record a test drive and it shows up here.';
+    box.appendChild(p);
+    return;
+  }
+  runs.forEach((run, i) => {
+    const row = document.createElement('div'); row.className = 'item';
+    const info = document.createElement('div'); info.className = 'grow';
+    const name = document.createElement('div'); name.textContent = runName(run);
+    const detail = document.createElement('div'); detail.className = 'hint num';
+    const secs = Math.round(run.rows[run.rows.length - 1][0] / 1000);
+    detail.textContent = `${secs}s · ${run.events.length} events`;
+    info.append(name, detail);
+    const view = document.createElement('button'); view.textContent = 'View';
+    view.addEventListener('click', () => openRun(i));
+    const del = confirmButton(() => {
+      const next = store.get('runs', []); next.splice(i, 1);
+      store.set('runs', next); $('runDetail').style.display = 'none'; renderRuns();
+    });
+    row.append(info, view, del);
+    box.appendChild(row);
+  });
+}
+
+let openedRun = null;
+function openRun(i) {
+  const run = store.get('runs', [])[i];
+  if (!run) return;
+  openedRun = run;
+  $('runDetail').style.display = 'block';
+  $('runTitle').textContent = runName(run);
+  const dists = run.rows.map(r => r[8]).filter(v => v !== null);
+  const closest = dists.length ? Math.min(...dists) + ' cm' : 'no data';
+  const secs = Math.round(run.rows[run.rows.length - 1][0] / 1000);
+  $('runSummary').textContent = `${secs}s · closest object ${closest} · speed ${run.settings.spd}`;
+  let actions = $('runActions');
+  if (!actions) {
+    actions = document.createElement('button');
+    actions.id = 'runActions'; actions.textContent = 'Download CSV';
+    actions.style.cssText = 'width:100%;margin-top:8px';
+    actions.addEventListener('click', () => downloadRun(openedRun));
+    $('runDetail').appendChild(actions);
+  }
+  const ev = $('runEvents');
+  ev.replaceChildren();
+  run.events.forEach(([ms, text]) => {
+    const d = document.createElement('div');
+    d.textContent = `${(ms / 1000).toFixed(1)}s  ${text}`;
+    ev.appendChild(d);
+  });
+  drawRun(run);
+  $('runDetail').scrollIntoView({ block: 'start', behavior: REDUCED_MOTION.matches ? 'auto' : 'smooth' });
+}
+$('runClose').addEventListener('click', () => { $('runDetail').style.display = 'none'; });
+
+// ── Console ──────────────────────────────────────────────
+function log(text, cls) {
+  const box = $('console');
+  const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 20;
+  const d = document.createElement('div');
+  d.textContent = text;
+  if (cls) d.className = cls;
+  box.appendChild(d);
+  while (box.childElementCount > 200) box.firstChild.remove();
+  if (stick) box.scrollTop = box.scrollHeight;
+}
+$('showAll').addEventListener('click', () => {
+  state.showRaw = !state.showRaw;
+  $('showAll').classList.toggle('on', state.showRaw);
+  $('showAll').setAttribute('aria-pressed', state.showRaw);
+});
+
+// ── Drawing ──────────────────────────────────────────────
+// Chart colours come from the CSS tokens so light and dark themes both work.
+const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+function fit(canvas) {
+  const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  }
+  const c = canvas.getContext('2d');
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, w, h);
+  return [c, w, h];
+}
+
+function grid(c, w, h, left, labels, maxY) {
+  c.font = '500 10.5px "JetBrains Mono", Menlo, monospace'; c.textBaseline = 'middle'; c.textAlign = 'left';
+  const line = cssVar('--border'), text = cssVar('--muted');
+  labels.forEach(v => {
+    const y = h - 4 - (v / maxY) * (h - 12);
+    c.strokeStyle = line; c.lineWidth = 1; c.beginPath(); c.moveTo(left, y); c.lineTo(w, y); c.stroke();
+    c.fillStyle = text; c.fillText(v, 0, y);
+  });
+}
+
+function drawDistance() {
+  const [c, w, h] = fit($('distChart'));
+  const left = 28, maxY = 200, now = Date.now(), span = 30000;
+  grid(c, w, h, left, [0, 100, 200], maxY);
+  const accent = cssVar('--accent');
+  const pts = [];
+  state.history.forEach(([t, d]) => {
+    if (now - t > span) return;
+    pts.push([left + (1 - (now - t) / span) * (w - left), h - 4 - (Math.min(d, maxY) / maxY) * (h - 12)]);
+  });
+  if (!pts.length) return;
+  // Soft area under the line
+  const g = c.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, accent + '55'); g.addColorStop(1, accent + '00');
+  c.beginPath(); c.moveTo(pts[0][0], h - 4);
+  pts.forEach(([x, y]) => c.lineTo(x, y));
+  c.lineTo(pts[pts.length - 1][0], h - 4); c.closePath();
+  c.fillStyle = g; c.fill();
+  c.strokeStyle = accent; c.lineWidth = 2; c.lineJoin = 'round'; c.beginPath();
+  pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y));
+  c.stroke(); c.lineWidth = 1;
+}
+
+// Sonar scope (dark instrument display in both themes). 0° is on the right, as before.
+let beamAngle = 90;
+function drawRadar(ts) {
+  const [c, w, h] = fit($('radar'));
+  const cx = w / 2, cy = h - 14, r = Math.max(30, Math.min(cx - 26, h - 30));
+  const D = Math.PI / 180;
+  const at = (deg, d) => { const a = deg * D; return [cx + Math.cos(a) * r * d / 200, cy - Math.sin(a) * r * d / 200]; };
+  const bg = c.createRadialGradient(cx, cy, 0, cx, cy, r * 1.25);
+  bg.addColorStop(0, '#07261c'); bg.addColorStop(0.7, '#03150f'); bg.addColorStop(1, '#020a08');
+  c.fillStyle = bg; c.fillRect(0, 0, w, h);
+  beamAngle = REDUCED_MOTION.matches ? state.angle : beamAngle + (state.angle - beamAngle) * 0.3;
+
+  // Grid
+  c.lineWidth = 1;
+  [0.25, 0.5, 0.75, 1].forEach(f => {
+    c.strokeStyle = f === 0.5 || f === 1 ? 'rgba(52,211,153,0.28)' : 'rgba(52,211,153,0.11)';
+    c.beginPath(); c.arc(cx, cy, r * f, Math.PI, 0); c.stroke();
+  });
+  [30, 60, 90, 120, 150].forEach(a => {
+    const [x, y] = at(a, 200);
+    c.strokeStyle = 'rgba(52,211,153,0.11)'; c.beginPath(); c.moveTo(cx, cy); c.lineTo(x, y); c.stroke();
+  });
+  c.strokeStyle = 'rgba(52,211,153,0.28)'; c.beginPath(); c.moveTo(cx - r - 4, cy); c.lineTo(cx + r + 4, cy); c.stroke();
+  c.fillStyle = 'rgba(110,231,183,0.75)'; c.font = '500 10px "JetBrains Mono", Menlo, monospace';
+  c.textBaseline = 'bottom'; c.textAlign = 'center';
+  c.fillText('100', cx, cy - r * 0.5 - 2); c.fillText('200 cm', cx, cy - r - 2);
+
+  // Beam trail
+  for (let i = 0; i < 24; i++) {
+    const a1 = beamAngle + i, a2 = beamAngle + i + 1;
+    const b1 = beamAngle - i, b2 = beamAngle - i - 1;
+    const alpha = 0.16 * Math.pow(1 - i / 24, 1.6);
+    c.fillStyle = `rgba(52,211,153,${alpha / 2})`;
+    [[a1, a2], [b1, b2]].forEach(([p, q]) => {
+      if (p < 0 || p > 180 || q < 0 || q > 180) return;
+      c.beginPath(); c.moveTo(cx, cy); c.arc(cx, cy, r, -Math.max(p, q) * D, -Math.min(p, q) * D); c.closePath(); c.fill();
+    });
+  }
+
+  // Echoes
+  state.sweep.forEach((d, i) => {
+    if (d === null || d >= 200) return;
+    const [x, y] = at(i * 4, d);
+    const col = d < 30 ? '251,77,109' : d < 80 ? '251,191,36' : '34,211,238';
+    c.fillStyle = `rgba(${col},0.22)`; c.beginPath(); c.arc(x, y, 7, 0, Math.PI * 2); c.fill();
+    c.fillStyle = `rgb(${col})`; c.beginPath(); c.arc(x, y, 3, 0, Math.PI * 2); c.fill();
+  });
+
+  // Beam
+  const [bx, by] = at(beamAngle, 200);
+  c.save();
+  c.shadowColor = 'rgba(52,211,153,0.9)'; c.shadowBlur = 10;
+  c.strokeStyle = 'rgba(52,211,153,0.95)'; c.lineWidth = 2;
+  c.beginPath(); c.moveTo(cx, cy); c.lineTo(bx, by); c.stroke();
+  c.restore();
+  if (state.dist !== null && state.dist < 200) {
+    const [px, py] = at(state.angle, state.dist);
+    const ph = REDUCED_MOTION.matches ? 0.5 : ((ts || 0) % 1200) / 1200;
+    c.strokeStyle = `rgba(255,255,255,${0.7 * (1 - ph)})`; c.lineWidth = 1.5;
+    c.beginPath(); c.arc(px, py, 4 + ph * 10, 0, Math.PI * 2); c.stroke();
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(px, py, 3, 0, Math.PI * 2); c.fill();
+  }
+  // Car marker
+  c.fillStyle = '#07261c'; c.strokeStyle = 'rgba(52,211,153,0.9)'; c.lineWidth = 1.5;
+  c.beginPath(); c.moveTo(cx, cy - 9); c.lineTo(cx + 7, cy); c.lineTo(cx - 7, cy); c.closePath(); c.fill(); c.stroke();
+  c.lineWidth = 1; c.textAlign = 'left';
+}
+
+function drawRun(run) {
+  const [c, w, h] = fit($('runChart'));
+  const left = 28, maxY = 255, end = run.rows[run.rows.length - 1][0] || 1;
+  grid(c, w, h, left, [0, 100, 200], maxY);
+  const line = (color, pick) => {
+    c.strokeStyle = color; c.lineWidth = 2; c.lineJoin = 'round'; c.beginPath();
+    let started = false;
+    run.rows.forEach(r => {
+      const v = pick(r);
+      if (v === null) { started = false; return; }
+      const x = left + (r[0] / end) * (w - left), y = h - 4 - (Math.min(v, maxY) / maxY) * (h - 12);
+      if (started) c.lineTo(x, y); else { c.moveTo(x, y); started = true; }
+    });
+    c.stroke(); c.lineWidth = 1;
+  };
+  line(cssVar('--blue'), r => r[3] === null ? null : Math.max(Math.abs(r[3]), Math.abs(r[4])));
+  line(cssVar('--accent'), r => r[8]);
+}
+
+function setMotor(fill, label, v) {
+  const pct = Math.abs(v) / 255 * 50;
+  fill.style.left = (v >= 0 ? 50 : 50 - pct) + '%';
+  fill.style.width = pct + '%';
+  label.textContent = v;
+}
+function setLine(fill, label, v) {
+  fill.style.width = (v / 1023 * 100) + '%';
+  fill.style.background = v < settings.line ? 'var(--green)' : 'var(--accent)';
+  label.textContent = v;
+}
+
+function renderDebug() {
+  $('sDist').textContent = state.dist === null ? '–' : (state.dist >= 200 ? 'Clear' : state.dist + ' cm');
+  $('sAngle').textContent = state.dist === null ? '–' : state.angle + '°';
+  const age = Date.now() - state.lastData;
+  $('sAge').textContent = !state.lastData ? '–' : (age < 1000 ? age + ' ms' : Math.round(age / 1000) + ' s');
+  const t = state.tel;
+  if (t) {
+    $('sRssi').textContent = t.rssi ? t.rssi + ' dBm' : '–';
+    $('sUp').textContent = t.up >= 60 ? Math.floor(t.up / 60) + 'm ' + (t.up % 60) + 's' : t.up + 's';
+    setMotor($('mL'), $('mLv'), t.motorL); setMotor($('mR'), $('mRv'), t.motorR);
+    setLine($('lL'), $('lLv'), t.lineL); setLine($('lM'), $('lMv'), t.lineM); setLine($('lR'), $('lRv'), t.lineR);
+  }
+  drawDistance();
+}
+
+// Nearest-object strip on the Drive tab
+function renderProximity() {
+  const d = state.dist, el = $('dDist'), bar = $('dBar');
+  if (d === null) { el.textContent = '–'; bar.style.width = '0'; return; }
+  el.textContent = d >= 200 ? 'Clear' : d + ' cm';
+  const col = d < 30 ? 'var(--red)' : d < 80 ? 'var(--amber)' : 'var(--green)';
+  el.style.color = d >= 200 ? 'var(--muted)' : col;
+  bar.style.background = col;
+  bar.style.width = (d >= 200 ? 0 : Math.max(4, (1 - d / 200) * 100)) + '%';
+}
+
+// Smooth radar animation while the Debug tab is open
+function radarLoop(ts) {
+  if (activeTab === 'debug' && !document.hidden) drawRadar(ts);
+  requestAnimationFrame(radarLoop);
+}
+
+// ── Tabs and the tick loop ───────────────────────────────
+let activeTab = 'drive';
+document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
+  activeTab = b.dataset.tab;
+  document.querySelectorAll('nav button').forEach(x => {
+    x.classList.toggle('active', x === b);
+    if (x === b) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current');
+  });
+  document.querySelectorAll('main section').forEach(s => s.classList.toggle('active', s.id === 'tab-' + activeTab));
+  document.querySelector('main').scrollTop = 0;
+  if (activeTab === 'debug') renderDebug();
+  if (activeTab === 'runs' && openedRun && $('runDetail').style.display !== 'none') drawRun(openedRun);
+}));
+
+setInterval(() => {
+  renderStatus();
+  if (activeTab === 'debug' && !document.hidden) renderDebug();
+  if (activeTab === 'drive' && !document.hidden) renderProximity();
+  const connectedAWhile = state.carUp && state.carSince && Date.now() - state.carSince > 4000;
+  const sendingData = Date.now() - state.lastData < 1500;
+  if (connectedAWhile && sendingData && Date.now() - state.lastTel > 4000 && !$('notice').classList.contains('show')) {
+    showNotice('The car is running older firmware. Driving works, but upload the new firmware to get tuning, motor and line readings, and the automatic stop.', false, 'firmware');
+  }
+}, 200);
+
+renderSettings();
+renderPresets();
+renderRuns();
+renderStatus();
+requestAnimationFrame(radarLoop);
+</script>
+</body>
+</html>
